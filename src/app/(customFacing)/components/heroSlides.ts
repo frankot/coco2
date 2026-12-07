@@ -27,15 +27,6 @@ export type HeroSlide = ContentSlide | PromoSlide;
 
 export const carouselSlides: HeroSlide[] = [
   {
-    kind: "promo",
-    id: 0,
-    title: "Black Week -15%",
-    alt: "Black Week: -15% na cały asortyment z kodem BLACKWEEK15",
-    href: "/sklep",
-    desktopImage: { src: "/hero/black-week-desktop.webp", width: 3840, height: 1500 },
-    mobileImage: { src: "/hero/black-week-mobile.webp", width: 1170, height: 960 },
-  },
-  {
     kind: "content",
     id: 1,
     title: "Naturalna woda kokosowa",
