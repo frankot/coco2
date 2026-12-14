@@ -2,7 +2,7 @@
 export const LEGAL_DOCUMENTS = {
   regulamin: {
     filename: "Regulamin-DrCoco.pdf",
-    publicPath: "/dokumenty/regulamin-drcoco-2026-10-15.pdf",
+    publicPath: "/dokumenty/regulamin-drcoco-2026-12-14.pdf",
   },
   withdrawalForm: {
     filename: "Formularz-odstapienia-DrCoco.pdf",

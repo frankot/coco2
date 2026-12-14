@@ -1469,7 +1469,7 @@ export default function CheckoutPage() {
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" /> Przetwarzanie...
                   </>
                 ) : (
-                  "Złóż zamówienie"
+                  "Zamówienie z obowiązkiem zapłaty"
                 )}
               </Button>
 

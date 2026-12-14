@@ -174,7 +174,8 @@ export default function RegulaminPage() {
                 ofercie Sklepu poprzez „dodanie" ich do koszyka.
               </li>
               <li>
-                Do momentu zatwierdzenia wyboru produktów przyciskiem „zamawiam", kupujący może
+                Do momentu zatwierdzenia wyboru produktów przyciskiem „Zamówienie z obowiązkiem
+                zapłaty", kupujący może
                 swobodnie dokonywać zmian i modyfikacji zamówionych produktów oraz podanych danych
                 dotyczących faktury lub wysyłki.
               </li>
@@ -223,8 +224,8 @@ export default function RegulaminPage() {
               <li>
                 Dostawa zamówionych w Sklepie produktów odbywa się pod adres na terenie
                 Rzeczypospolitej Polskiej, podany podczas zamówienia. Koszty dostawy i opłaty z nią
-                związane podane są podczas składania zamówienia. Przewidywany czas dostawy to wynosi
-                do 2 dni roboczych od dnia następującego po złożeniu zamówienia. Maksymalny termin
+                związane podane są podczas składania zamówienia. Przewidywany czas dostawy wynosi do
+                3 dni roboczych od dnia następującego po złożeniu zamówienia. Maksymalny termin
                 realizacji zamówienia nie powinien przekroczyć 7 dni roboczych, a w żadnym razie 30
                 dni od daty zawarcia umowy sprzedaży. W przypadku wyboru przez klienta sposobu
                 płatności przelewem lub kartą płatniczą, czas realizacji zamówienia liczony jest od

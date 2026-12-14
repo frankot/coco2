@@ -49,7 +49,7 @@ Branch: `checkout-clarity`. Push to `main` deploys to production, so nothing is 
 
 ## Step 4: order of steps and total
 
-- 1 Dane, 2 Dostawa, 3 Płatność, then consents, total, "Złóż zamówienie".
+- 1 Dane, 2 Dostawa, 3 Płatność, then consents, total, order button.
 - Note by the button: BLIK or card is chosen on the next screen (online payment only).
 - Phone: full breakdown and total directly above the button.
 - Discount recalculated when quantity changes, so the shown total equals the charged total.
@@ -63,3 +63,13 @@ Branch: `checkout-clarity`. Push to `main` deploys to production, so nothing is 
 - Type check and production build.
 - Browser run on phone and desktop: prices, steps, total, blocked submit, payload sent to the server action.
 - Retry line items checked against the saved total.
+
+## Step 7: follow-up fixes
+
+- Order button: "Zamówienie z obowiązkiem zapłaty".
+- `src/lib/shipping-quote.ts`: one server-side source of delivery prices for checkout display and order creation.
+- `src/lib/shipping-services.ts`: allowed couriers and point services, shared by browser and server.
+- `createOrder` computes the price itself. If it differs from the price shown, nothing is saved and the customer sees the new price.
+- `create-checkout-session` builds the payment only from the saved order.
+- Regulamin: 3 working days, new button name, new PDF `regulamin-drcoco-2026-12-14.pdf` (old one kept).
+- Tested end to end on an isolated local database with a fake Stripe server.
