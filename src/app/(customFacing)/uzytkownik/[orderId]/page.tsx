@@ -20,6 +20,7 @@ import { ShoppingBag, ArrowLeft, Download, ExternalLink } from "lucide-react";
 import Link from "next/link";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
+import { formatPackCount, getPackLabel } from "@/lib/pack-label";
 
 type OrderStatus = "PENDING" | "PREORDER" | "PAID" | "PROCESSING" | "SHIPPED" | "DELIVERED" | "CANCELLED";
 
@@ -32,6 +33,7 @@ type OrderItem = {
     name: string;
     imagePath: string;
     priceInCents: number;
+    itemsPerPack: number;
   };
 };
 
@@ -431,9 +433,14 @@ export default function OrderDetailsPage() {
 
                 return (
                   <TableRow key={item.id}>
-                    <TableCell className="font-medium">{item.product.name}</TableCell>
+                    <TableCell className="font-medium">
+                      {item.product.name}
+                      <span className="block text-sm font-normal text-muted-foreground">
+                        {getPackLabel(item.product.name, item.product.itemsPerPack)}
+                      </span>
+                    </TableCell>
                     <TableCell>{unitPrice} PLN</TableCell>
-                    <TableCell>{item.quantity}</TableCell>
+                    <TableCell>{formatPackCount(item.quantity, item.product.itemsPerPack)}</TableCell>
                     <TableCell className="text-right">{totalPrice} PLN</TableCell>
                   </TableRow>
                 );

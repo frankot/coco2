@@ -6,10 +6,12 @@ import { Button } from "@/components/ui/button";
 import { Minus, Plus, Trash2, ShoppingBag, Sparkles } from "lucide-react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { useSession } from "next-auth/react";
 import { formatPrice } from "@/lib/utils";
 import { trackViewCart } from "@/lib/analytics";
 import { useMaxPacks } from "@/lib/use-max-packs";
 import { RETAIL_MAX_PACKS_MESSAGE } from "@/lib/order-limits";
+import { DELIVERY_TIME_NOTICE } from "@/lib/delivery";
 
 export type CartItem = {
   id: string;
@@ -18,6 +20,7 @@ export type CartItem = {
   quantity: number;
   imagePath: string;
   itemsPerPack: number;
+  isPreorder?: boolean;
 };
 
 interface CartSheetProps {
@@ -30,6 +33,9 @@ export function CartSheet({ isOpen, onClose }: CartSheetProps) {
   const router = useRouter();
   const viewCartTracked = useRef(false);
   const maxPacks = useMaxPacks();
+  const { data: session } = useSession();
+  const showDeliveryTime =
+    session?.user?.accountType !== "HURT" && !cartItems.some((item) => item.isPreorder);
 
   useEffect(() => {
     const handleCartChange = () => {
@@ -223,10 +229,12 @@ export function CartSheet({ isOpen, onClose }: CartSheetProps) {
 
                 {/* Features */}
                 <div className="flex flex-wrap gap-3 text-xs text-gray-600">
-                  <div className="flex items-center gap-2">
-                    <div className="w-2 h-2 bg-primary rounded-full"></div>
-                    Darmowa dostawa
-                  </div>
+                  {showDeliveryTime && (
+                    <div className="flex items-center gap-2">
+                      <div className="w-2 h-2 bg-primary rounded-full"></div>
+                      {DELIVERY_TIME_NOTICE}
+                    </div>
+                  )}
                   <div className="flex items-center gap-2">
                     <div className="w-2 h-2 bg-primary rounded-full"></div>
                     Bezpieczne płatności

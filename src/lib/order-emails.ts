@@ -2,6 +2,7 @@ import mailer from "@/lib/mailer";
 import { getOrigin } from "@/lib/get-origin";
 import { renderEmailLayout } from "@/lib/email-layout";
 import { LEGAL_DOCUMENTS } from "@/lib/legal-documents";
+import { formatPackCount, getPackLabel } from "@/lib/pack-label";
 import path from "node:path";
 
 type EmailOrderItem = {
@@ -9,6 +10,7 @@ type EmailOrderItem = {
   pricePerItemInCents: number;
   product?: {
     name?: string | null;
+    itemsPerPack?: number | null;
   } | null;
 };
 
@@ -68,11 +70,15 @@ function renderOrderItems(items: EmailOrderItem[]) {
       const unit = formatCurrency(item.pricePerItemInCents);
       const line = formatCurrency(item.quantity * item.pricePerItemInCents);
       const name = escapeHtml(item.product?.name || "Produkt");
+      const packLabel = getPackLabel(item.product?.name || "", item.product?.itemsPerPack);
+      const packLine = packLabel
+        ? `<br /><span style="font-size:12px;color:#2b6a4b;">${escapeHtml(packLabel)}</span>`
+        : "";
 
       return `
         <tr>
-          <td style="padding:10px 0;border-bottom:1px solid #c5e8ea;">${name}</td>
-          <td style="padding:10px 0;border-bottom:1px solid #c5e8ea;text-align:center;">${item.quantity}</td>
+          <td style="padding:10px 0;border-bottom:1px solid #c5e8ea;">${name}${packLine}</td>
+          <td style="padding:10px 0;border-bottom:1px solid #c5e8ea;text-align:center;">${formatPackCount(item.quantity, item.product?.itemsPerPack)}</td>
           <td style="padding:10px 0;border-bottom:1px solid #c5e8ea;text-align:right;">${unit}</td>
           <td style="padding:10px 0;border-bottom:1px solid #c5e8ea;text-align:right;font-weight:600;">${line}</td>
         </tr>

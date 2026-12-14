@@ -5,6 +5,8 @@ import { getOrigin } from "@/lib/get-origin";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { getCustomPriceMap } from "@/lib/resolve-prices";
+import { buildShippingLineItem } from "@/lib/order-line-items";
+import { getPackProductName } from "@/lib/pack-label";
 
 export const POST = createRouteHandler(async ({ req }) => {
   const body = await readJson(req);
@@ -39,6 +41,7 @@ export const POST = createRouteHandler(async ({ req }) => {
       name: true,
       priceInCents: true,
       imagePaths: true,
+      itemsPerPack: true,
       isPreorder: true,
       preorderAvailableAt: true,
     },
@@ -85,7 +88,7 @@ export const POST = createRouteHandler(async ({ req }) => {
       price_data: {
         currency: "pln",
         product_data: {
-          name: product.name,
+          name: getPackProductName(product.name, product.itemsPerPack),
           images: product.imagePaths.length > 0 ? [product.imagePaths[0]] : [],
         },
         unit_amount: product.priceInCents, // DB price, not client price
@@ -140,14 +143,7 @@ export const POST = createRouteHandler(async ({ req }) => {
 
   // Delivery fee as a line item
   if (shippingCostInCents > 0) {
-    lineItems.push({
-      price_data: {
-        currency: "pln",
-        product_data: { name: "Dostawa", images: [] },
-        unit_amount: shippingCostInCents,
-      },
-      quantity: 1,
-    });
+    lineItems.push(buildShippingLineItem(shippingCostInCents));
   }
 
   const session = await stripe.checkout.sessions.create({

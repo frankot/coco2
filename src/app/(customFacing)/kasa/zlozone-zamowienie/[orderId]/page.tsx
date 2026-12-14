@@ -12,6 +12,7 @@ import { notFound, redirect } from "next/navigation";
 import { stripe } from "@/lib/stripe";
 import { getOrigin } from "@/lib/get-origin";
 import { buildOrderLineItems } from "@/lib/order-line-items";
+import { formatPackCount, getPackLabel } from "@/lib/pack-label";
 import { PurchaseTracker } from "./PurchaseTracker";
 
 export default async function OrderConfirmationPage({
@@ -185,7 +186,14 @@ export default async function OrderConfirmationPage({
                 >
                   <div>
                     <p className="font-medium">{item.product.name}</p>
-                    <p className="text-sm text-muted-foreground">Ilość: {item.quantity}</p>
+                    <p className="text-sm text-muted-foreground">
+                      {[
+                        getPackLabel(item.product.name, item.product.itemsPerPack),
+                        formatPackCount(item.quantity, item.product.itemsPerPack),
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
                   </div>
                   <p className="font-medium">
                     {formatPLN(item.pricePerItemInCents * item.quantity)}

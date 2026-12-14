@@ -23,7 +23,7 @@ export default function Features() {
       <div className="container mx-auto px-4 relative">
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
           <FeatureCard icon={DollarSign} title="GWARANCJA ZWROTU PIENIĘDZY" />
-          <FeatureCard icon={Truck} title="DARMOWA DOSTAWA" />
+          <FeatureCard icon={Truck} title="SZYBKA DOSTAWA" />
           <FeatureCard icon={ThumbsUp} title="GWARANCJA SATYSFAKCJI" />
           <FeatureCard icon={Lock} title="BEZPIECZNE PŁATNOŚCI" />
         </div>

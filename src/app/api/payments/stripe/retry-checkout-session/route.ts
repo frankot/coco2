@@ -42,6 +42,7 @@ export const POST = createRouteHandler(
               select: {
                 name: true,
                 imagePaths: true,
+                itemsPerPack: true,
               },
             },
           },

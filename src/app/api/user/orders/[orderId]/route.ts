@@ -36,6 +36,7 @@ export const GET = createRouteHandler(
                 id: true,
                 name: true,
                 priceInCents: true,
+                itemsPerPack: true,
               },
             },
           },

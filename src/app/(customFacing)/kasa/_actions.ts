@@ -6,6 +6,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getServerSession } from "next-auth";
 import { SHIPPING_COUNTRY } from "@/lib/shipping-country";
+import { FALLBACK_SHIPPING_COST_IN_CENTS } from "@/lib/delivery";
 import { getMaxPacks, RETAIL_MAX_PACKS_MESSAGE } from "@/lib/order-limits";
 import { authOptions } from "@/lib/auth";
 import { createOrUpdateUser } from "@/lib/auth-utils";
@@ -93,7 +94,7 @@ export async function createOrder(formData: OrderFormData) {
     if (totalItems > 2 && validatedData.apaczkaPointId) {
       return {
         success: false,
-        error: "Dostawa do paczkomatu/punktu dostępna tylko dla maks. 2 produktów. Wybierz inną metodę dostawy.",
+        error: "Dostawa do paczkomatu/punktu dostępna tylko dla maks. 2 zestawów. Wybierz inną metodę dostawy.",
       };
     }
 
@@ -243,7 +244,7 @@ export async function createOrder(formData: OrderFormData) {
 
     // Use client-provided shipping cost if available (they already fetched from Apaczka)
     // Only fall back to server-side valuation when not provided
-    let shippingCostInCents = isHurt ? 0 : 1500;
+    let shippingCostInCents = isHurt ? 0 : FALLBACK_SHIPPING_COST_IN_CENTS;
     if (!isHurt && validatedData.shippingCostInCents != null && validatedData.shippingCostInCents > 0) {
       shippingCostInCents = validatedData.shippingCostInCents;
     } else if (!isHurt) try {
@@ -657,7 +658,7 @@ export async function createOrder(formData: OrderFormData) {
             select: {
               quantity: true,
               pricePerItemInCents: true,
-              product: { select: { name: true } },
+              product: { select: { name: true, itemsPerPack: true } },
             },
           },
         },

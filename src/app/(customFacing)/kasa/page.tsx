@@ -17,6 +17,7 @@ import {
   LogIn,
   User,
   Trash2,
+  Truck,
   Loader2,
   X,
 } from "lucide-react";
@@ -25,6 +26,13 @@ import { formatPLN } from "@/lib/formatter";
 import { createOrder } from "./_actions";
 import { SHIPPING_COUNTRY, SHIPPING_COUNTRY_NOTICE } from "@/lib/shipping-country";
 import { getMaxPacks, RETAIL_MAX_PACKS_MESSAGE } from "@/lib/order-limits";
+import {
+  DEFAULT_QUOTE_ADDRESS,
+  DELIVERY_TIME_NOTICE,
+  FALLBACK_SHIPPING_COST_IN_CENTS,
+  PREORDER_DELIVERY_NOTICE,
+} from "@/lib/delivery";
+import { formatPackCount, getPackLabel } from "@/lib/pack-label";
 import { ApaczkaService } from "@/types/apaczka";
 import { trackBeginCheckout } from "@/lib/analytics";
 
@@ -35,12 +43,50 @@ type CartItem = {
   priceInCents: number;
   quantity: number;
   imagePath: string;
+  itemsPerPack?: number;
   isPreorder?: boolean;
   preorderAvailableAt?: string | null;
 };
 
 // Payment method type to match schema
 type PaymentMethod = "COD" | "STRIPE" | "INVOICE_DEFERRED";
+
+// Shipping Quote For Cart Contents
+type ShippingQuote = {
+  cartKey: string;
+  prices: Record<string, number>;
+  isFallback: boolean;
+};
+
+// Point Delivery Carriers
+const POINT_MAP_ID = "APACZKA_MAP";
+const POINT_SUPPLIERS = [
+  { id: "DPD", label: "DPD Pickup" },
+  { id: "INPOST", label: "InPost Paczkomat" },
+];
+const POINT_SUPPLIER_IDS = POINT_SUPPLIERS.map((supplier) => supplier.id);
+
+// Apaczka Price Table To Grosze
+function parsePriceTable(priceTable?: Record<string, { price_gross?: string; price?: string }>) {
+  const prices: Record<string, number> = {};
+  for (const [serviceId, value] of Object.entries(priceTable ?? {})) {
+    const price = Math.round(parseFloat(value.price_gross ?? value.price ?? "0"));
+    if (price > 0) prices[serviceId] = price;
+  }
+  return prices;
+}
+
+// Checkout Step Heading
+function StepHeading({ step, title }: { step: number; title: string }) {
+  return (
+    <h2 className="flex items-center gap-3 text-xl font-semibold">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary text-sm text-white">
+        {step}
+      </span>
+      {title}
+    </h2>
+  );
+}
 
 export default function CheckoutPage() {
   const { data: session, status } = useSession();
@@ -58,9 +104,10 @@ export default function CheckoutPage() {
   const [selectedShippingMethod, setSelectedShippingMethod] = useState<string | null>(null);
   const [isLoadingShipping, setIsLoadingShipping] = useState(false);
   const [shippingError, setShippingError] = useState<string | null>(null);
-  // Shipping price from Apaczka valuation (keyed by service_id, value in grosze)
-  const [shippingPrices, setShippingPrices] = useState<Record<string, number>>({});
-  const [isLoadingValuation, setIsLoadingValuation] = useState(false);
+  const [deliveryError, setDeliveryError] = useState<string | null>(null);
+  const deliveryRef = useRef<HTMLDivElement | null>(null);
+  const [shippingQuote, setShippingQuote] = useState<ShippingQuote | null>(null);
+  const [packSizes, setPackSizes] = useState<Record<string, number>>({});
   // Apaczka pickup point selection (for door-to-point services)
   const [selectedPointId, setSelectedPointId] = useState("");
   const [selectedSupplier, setSelectedSupplier] = useState("");
@@ -86,7 +133,8 @@ export default function CheckoutPage() {
   const [discountCodeInput, setDiscountCodeInput] = useState("");
   const [appliedDiscount, setAppliedDiscount] = useState<{
     code: string;
-    discountAmountInCents: number;
+    discountType: "PERCENTAGE" | "FIXED_AMOUNT";
+    discountAmount: number;
     label: string;
   } | null>(null);
   const [isValidatingDiscount, setIsValidatingDiscount] = useState(false);
@@ -180,7 +228,11 @@ export default function CheckoutPage() {
           isAvailable?: boolean;
           isPreorder?: boolean;
           preorderAvailableAt?: string | null;
+          itemsPerPack: number;
         }[] = await res.json();
+        setPackSizes(
+          Object.fromEntries(products.map((product) => [product.id, product.itemsPerPack]))
+        );
         const productMap = new Map(products.map((product) => [product.id, product]));
         const cartHasPreorder = parsed.some((item) => item.isPreorder);
         const now = Date.now();
@@ -301,10 +353,7 @@ export default function CheckoutPage() {
         });
         // Restrict suppliers on the map widget to match our allowed suppliers
         try {
-          apaczkaMapRef.current.setFilterSupplierAllowed(
-            ["DHL_PARCEL", "DPD", "INPOST"],
-            ["DPD", "INPOST"]
-          );
+          apaczkaMapRef.current.setFilterSupplierAllowed(POINT_SUPPLIER_IDS, POINT_SUPPLIER_IDS);
         } catch (e) {
           // Some widget versions may not support setFilterSupplierAllowed
           console.warn("Could not set supplier filter on Apaczka map", e);
@@ -419,14 +468,6 @@ export default function CheckoutPage() {
 
         if (data.status === 200 && data.response?.services) {
           setShippingMethods(data.response.services);
-          // Select first shipping method by default if available
-          if (data.response.services.length > 0) {
-            setSelectedShippingMethod(data.response.services[0].service_id);
-            setFormData((prev) => ({
-              ...prev,
-              shippingMethodId: data.response.services[0].service_id,
-            }));
-          }
         } else {
           setShippingError(
             data.message ||
@@ -447,56 +488,62 @@ export default function CheckoutPage() {
     fetchShippingMethods();
   }, [isHurt]);
 
-  // Fetch shipping valuation from Apaczka when cart/address change
-  const valuationPostalCode = sameAddress
-    ? formData.postalCode
-    : formData.shippingPostalCode || formData.postalCode;
-  const valuationCity = sameAddress ? formData.city : formData.shippingCity || formData.city;
+  // Shipping Quote Address
+  const deliveryPostalCode = sameAddress ? formData.postalCode : formData.shippingPostalCode;
+  const deliveryCity = sameAddress ? formData.city : formData.shippingCity;
+  const hasDeliveryAddress = /^\d{2}-\d{3}$/.test(deliveryPostalCode) && deliveryCity.trim() !== "";
+  const quotePostalCode = hasDeliveryAddress ? deliveryPostalCode : DEFAULT_QUOTE_ADDRESS.postalCode;
+  const quoteCity = hasDeliveryAddress ? deliveryCity : DEFAULT_QUOTE_ADDRESS.city;
+  const cartKey = activeCartItems
+    .map((item) => `${item.id}:${item.quantity}`)
+    .sort()
+    .join(",");
 
+  // Shipping Quote Fetch
   useEffect(() => {
-    if (isHurt) return;
-    if (activeCartItems.length === 0 || !valuationPostalCode || !valuationCity) return;
-    if (!/^\d{2}-\d{3}$/.test(valuationPostalCode)) return;
+    if (status === "loading" || isHurt || !cartKey) return;
 
     const controller = new AbortController();
-    const fetchValuation = async () => {
-      setIsLoadingValuation(true);
-      try {
-        const res = await fetch("/api/shipping/apaczka/valuation", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            cartItems: activeCartItems.map((item) => ({ id: item.id, quantity: item.quantity })),
-            postalCode: valuationPostalCode,
-            city: valuationCity,
-          }),
-          signal: controller.signal,
-        });
-        const data = await res.json();
-        if (data.response?.price_table) {
-          const prices: Record<string, number> = {};
-          for (const [serviceId, val] of Object.entries(data.response.price_table)) {
-            const v = val as { price_gross?: string; price?: string };
-            const gross = v.price_gross ?? v.price ?? "0";
-            prices[serviceId] = Math.round(parseFloat(gross));
+    const fetchQuote = async () => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        try {
+          const res = await fetch("/api/shipping/apaczka/valuation", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              cartItems: activeCartItems.map((item) => ({ id: item.id, quantity: item.quantity })),
+              postalCode: quotePostalCode,
+              city: quoteCity,
+            }),
+            signal: controller.signal,
+          });
+          const data = await res.json();
+          const prices = parsePriceTable(data.response?.price_table);
+          if (controller.signal.aborted) return;
+          if (Object.keys(prices).length > 0) {
+            setShippingQuote({ cartKey, prices, isFallback: false });
+            return;
           }
-          setShippingPrices(prices);
-        }
-      } catch (e: any) {
-        if (e.name !== "AbortError") {
+        } catch (e) {
+          if (controller.signal.aborted) return;
           console.error("Shipping valuation error:", e);
         }
-      } finally {
-        setIsLoadingValuation(false);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        if (controller.signal.aborted) return;
       }
+      setShippingQuote((prev) =>
+        prev?.cartKey === cartKey && !prev.isFallback
+          ? prev
+          : { cartKey, prices: {}, isFallback: true }
+      );
     };
 
-    const debounce = setTimeout(fetchValuation, 500);
+    const debounce = setTimeout(fetchQuote, 500);
     return () => {
       clearTimeout(debounce);
       controller.abort();
     };
-  }, [activeCartItems, valuationPostalCode, valuationCity]);
+  }, [cartKey, quotePostalCode, quoteCity, isHurt, status]);
 
   // Compute visible services depending on selected payment method
   const visibleServices = (() => {
@@ -659,13 +706,15 @@ export default function CheckoutPage() {
     return result;
   })();
 
-  // Set default selection when visibleServices change
-  useEffect(() => {
-    if (!selectedShippingMethod && visibleServices.length > 0) {
-      setSelectedShippingMethod(visibleServices[0].service_id);
-      setFormData((prev) => ({ ...prev, shippingMethodId: visibleServices[0].service_id }));
-    }
-  }, [visibleServices, selectedShippingMethod, setFormData]);
+  // Select Shipping Method
+  const selectShippingMethod = (methodId: string | null) => {
+    setSelectedShippingMethod(methodId);
+    setFormData((prev) => ({ ...prev, shippingMethodId: methodId ?? "" }));
+    setSelectedPointId("");
+    setSelectedSupplier("");
+    setDeliveryError(null);
+    setError(null);
+  };
 
   // Paczkomat/pickup-point: max 2 items total (side-by-side packing limit)
   const totalCartQuantity = activeCartItems.reduce((sum, item) => sum + item.quantity, 0);
@@ -676,18 +725,21 @@ export default function CheckoutPage() {
   const atPackLimit = maxPacks !== null && totalCartQuantity >= maxPacks;
   const overPackLimit = maxPacks !== null && totalCartQuantity > maxPacks;
 
-  // If paczkomat becomes unavailable while selected, fall back to first non-map method
+  // Delivery Error Reset After Point Choice
   useEffect(() => {
-    if (paczkomatDisabled && selectedShippingMethod === "APACZKA_MAP") {
-      const fallback = visibleServices.find((s) => s.service_id !== "APACZKA_MAP");
-      if (fallback) {
-        setSelectedShippingMethod(fallback.service_id);
-        setFormData((prev) => ({ ...prev, shippingMethodId: fallback.service_id }));
-        setSelectedPointId("");
-        setSelectedSupplier("");
-      }
-    }
-  }, [paczkomatDisabled, selectedShippingMethod, visibleServices]);
+    if (!selectedPointId) return;
+    setDeliveryError(null);
+    setError(null);
+  }, [selectedPointId]);
+
+  // Point Delivery Reset Over Limit
+  useEffect(() => {
+    if (!paczkomatDisabled || selectedShippingMethod !== POINT_MAP_ID) return;
+    selectShippingMethod(null);
+    setDeliveryError(
+      "Dostawa do punktu jest dostępna dla maks. 2 zestawów. Wybierz inną metodę dostawy."
+    );
+  }, [paczkomatDisabled, selectedShippingMethod]);
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -738,14 +790,13 @@ export default function CheckoutPage() {
       return;
     }
 
-    // If door-to-point selected, ensure a point is chosen (skip entirely for HURT)
-    if (!isHurt) {
-      const selected = shippingMethods.find((m) => m.service_id === selectedShippingMethod);
-      const requiresPoint = selected?.door_to_point === "1";
-      if (requiresPoint && !selectedPointId) {
-        setError("Dla dostawy DPD punkt wymagany jest wybór punktu odbioru");
-        return;
-      }
+    // Delivery Choice Check
+    const deliveryProblem = getDeliveryProblem();
+    if (deliveryProblem) {
+      setDeliveryError(deliveryProblem);
+      setError(deliveryProblem);
+      deliveryRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
     }
 
     // Prevent double-submission race (useRef is synchronous, unlike useState)
@@ -778,23 +829,7 @@ export default function CheckoutPage() {
             setIsSubmitting(false);
             return;
           }
-          // find a door_to_point service for that supplier with basic type heuristics
-          const candidates = shippingMethods.filter(
-            (s) => s.supplier === selectedSupplier && s.door_to_point === "1"
-          );
-          let match = candidates[0];
-          if (selectedSupplier.toUpperCase() === "INPOST" && candidates.length > 1) {
-            if (selectedPointId?.startsWith("POP-")) {
-              match =
-                candidates.find((s) => /punkt/i.test(s.name)) ||
-                candidates.find((s) => /parcelshop|pickup/i.test(s.name)) ||
-                match;
-            } else {
-              match =
-                candidates.find((s) => /paczkomat/i.test(s.name) || /paczkomaty/i.test(s.name)) ||
-                match;
-            }
-          }
+          const match = findPointService(selectedSupplier, selectedPointId);
           if (!match) {
             setError("Nie znaleziono usługi punktowej dla wybranego przewoźnika");
             submittingLock.current = false;
@@ -954,36 +989,118 @@ export default function CheckoutPage() {
     window.dispatchEvent(new Event("cartUpdated"));
   };
 
-  // Calculate shipping cost based on selected method and Apaczka valuation
+  // Point Service For Carrier
+  const findPointService = (supplier: string, pointId = "") => {
+    const supplierId = supplier.toUpperCase();
+    const candidates = shippingMethods.filter(
+      (s) => s.supplier === supplierId && s.door_to_point === "1" && s.domestic !== "0"
+    );
+    const findByName = (pattern: RegExp) => candidates.find((s) => pattern.test(s.name));
+    if (supplierId === "INPOST") {
+      const punkt = pointId.toUpperCase().startsWith("POP-") ? findByName(/punkt/i) : undefined;
+      return punkt || findByName(/paczkomat/i) || candidates[0];
+    }
+    return findByName(/pickup/i) || candidates[0];
+  };
+
+  // Shipping Prices
+  const isQuoteReady = shippingQuote?.cartKey === cartKey;
+  const getServicePrice = (serviceId: string): number | null => {
+    if (!shippingQuote || !isQuoteReady) return null;
+    if (shippingQuote.isFallback) return FALLBACK_SHIPPING_COST_IN_CENTS;
+    return shippingQuote.prices[serviceId.replace(/_(COD|PREPAID|D2P)$/, "")] ?? null;
+  };
+  const getPointPrice = (supplier: string, pointId?: string): number | null => {
+    const service = findPointService(supplier, pointId);
+    return service ? getServicePrice(service.service_id) : null;
+  };
+  const isPointSelected = selectedShippingMethod === POINT_MAP_ID && selectedPointId !== "";
+  const pointPrices = isPointSelected
+    ? [{ label: "", price: getPointPrice(selectedSupplier, selectedPointId) }]
+    : POINT_SUPPLIERS.map(({ id, label }) => ({ label, price: getPointPrice(id) }));
+
   const getShippingCost = (): number | null => {
     if (isHurt) return 0;
     if (!selectedShippingMethod) return null;
-    // Only show price when address data is filled
-    if (!valuationPostalCode || !valuationCity) return null;
-    if (!/^\d{2}-\d{3}$/.test(valuationPostalCode)) return null;
-    // Resolve synthetic id (strip _COD, _PREPAID suffixes) to find price
-    const realId = selectedShippingMethod
-      .replace(/_COD$/, "")
-      .replace(/_PREPAID$/, "")
-      .replace(/_D2P$/, "");
-    if (shippingPrices[realId]) return shippingPrices[realId];
-    // For APACZKA_MAP, try to find cheapest D2P price
-    if (selectedShippingMethod === "APACZKA_MAP" && Object.keys(shippingPrices).length > 0) {
-      const d2pServices = shippingMethods.filter((s) => s.door_to_point === "1");
-      const d2pPrices = d2pServices
-        .map((s) => shippingPrices[s.service_id])
-        .filter((p) => p && p > 0);
-      if (d2pPrices.length > 0) return Math.min(...d2pPrices);
+    if (selectedShippingMethod === POINT_MAP_ID) {
+      return isPointSelected ? getPointPrice(selectedSupplier, selectedPointId) : null;
+    }
+    return getServicePrice(selectedShippingMethod);
+  };
+
+  // Delivery Blocking Reason
+  const getDeliveryProblem = (): string | null => {
+    if (isHurt) return null;
+    if (!selectedShippingMethod) return "Wybierz metodę dostawy";
+    if (selectedShippingMethod === POINT_MAP_ID && !isPointSelected) {
+      return "Wybierz punkt odbioru na mapie";
+    }
+    if (!isQuoteReady) return "Przeliczamy koszt dostawy. Spróbuj ponownie za chwilę.";
+    if (getShippingCost() === null) {
+      return "Ta metoda dostawy jest niedostępna dla tego zamówienia. Wybierz inną.";
     }
     return null;
   };
 
-  // Calculate totals
+  // Totals
   const subtotal = activeCartItems.reduce((sum, item) => sum + item.priceInCents * item.quantity, 0);
-  const shippingCostDisplay = getShippingCost();
-  const shipping = shippingCostDisplay ?? 1500; // default 15 PLN internally, shown only when real valuation exists
-  const discountAmount = appliedDiscount?.discountAmountInCents ?? 0;
-  const total = subtotal - discountAmount + shipping;
+  const shippingCost = getShippingCost();
+  const discountAmount = !appliedDiscount
+    ? 0
+    : Math.min(
+        appliedDiscount.discountType === "PERCENTAGE"
+          ? Math.floor((subtotal * appliedDiscount.discountAmount) / 100)
+          : appliedDiscount.discountAmount,
+        subtotal
+      );
+  const productsTotal = subtotal - discountAmount;
+
+  const getShippingLabel = () => {
+    if (isHurt) return "Dostawa firmowa";
+    if (shippingCost !== null) return formatPLN(shippingCost);
+    if (!selectedShippingMethod) return "wybierz dostawę";
+    if (selectedShippingMethod === POINT_MAP_ID && !isPointSelected) return "wybierz punkt";
+    return isQuoteReady ? "niedostępna" : "przeliczanie...";
+  };
+
+  const renderTotals = (totalLabel: string) => (
+    <>
+      <div className="flex justify-between gap-4">
+        <span className="text-muted-foreground">Suma częściowa</span>
+        <span>{formatPLN(subtotal)}</span>
+      </div>
+      {discountAmount > 0 && (
+        <div className="flex justify-between gap-4 text-green-600">
+          <span>Rabat ({appliedDiscount?.label})</span>
+          <span>-{formatPLN(discountAmount)}</span>
+        </div>
+      )}
+      <div className="flex justify-between gap-4">
+        <span className="text-muted-foreground">Dostawa</span>
+        <span>{getShippingLabel()}</span>
+      </div>
+      <div className="flex justify-between gap-4 font-medium text-lg pt-2">
+        <span>{totalLabel}</span>
+        <span>
+          {shippingCost === null
+            ? `${formatPLN(productsTotal)} + dostawa`
+            : formatPLN(productsTotal + shippingCost)}
+        </span>
+      </div>
+    </>
+  );
+
+  // Point Map
+  const openPointMap = () => {
+    try {
+      apaczkaMapRef.current?.setFilterSupplierAllowed?.(POINT_SUPPLIER_IDS);
+      apaczkaMapRef.current?.show?.({
+        address: { street: formData.street, city: formData.city },
+      });
+    } catch (e) {
+      console.warn("Could not open Apaczka map", e);
+    }
+  };
 
   // Validate discount code
   const handleApplyDiscount = async () => {
@@ -1009,7 +1126,8 @@ export default function CheckoutPage() {
       if (data.valid) {
         setAppliedDiscount({
           code: code.toUpperCase(),
-          discountAmountInCents: data.discountAmountInCents,
+          discountType: data.discountType,
+          discountAmount: data.discountAmount,
           label: data.label,
         });
         setDiscountError(null);
@@ -1136,9 +1254,12 @@ export default function CheckoutPage() {
         <div className="lg:col-span-2 order-2 lg:order-1">
           <form onSubmit={handleSubmit}>
             <div className="space-y-6">
+              {/* Step 1 */}
+              <StepHeading step={1} title="Dane" />
+
               {/* Personal Information */}
               <Card className="p-4 md:p-6">
-                <h2 className="text-lg md:text-xl font-semibold mb-4">Dane osobowe</h2>
+                <h3 className="text-lg font-semibold mb-4">Dane osobowe</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-2">
                     <Label htmlFor="firstName">Imię</Label>
@@ -1177,7 +1298,7 @@ export default function CheckoutPage() {
 
               {/* Billing Address */}
               <Card className="p-4 md:p-6">
-                <h2 className="text-lg md:text-xl font-semibold mb-4">Adres rozliczeniowy</h2>
+                <h3 className="text-lg font-semibold mb-4">Adres rozliczeniowy</h3>
 
                 {/* Faktura VAT */}
                 <div className="flex items-center gap-3 mb-4 p-3 rounded-md border ">
@@ -1289,7 +1410,7 @@ export default function CheckoutPage() {
 
                 {!sameAddress && (
                   <div className="space-y-4">
-                    <h2 className="text-lg md:text-xl font-semibold">Adres dostawy</h2>
+                    <h3 className="text-lg font-semibold">Adres dostawy</h3>
                     <div className="space-y-2">
                       <Label htmlFor="shippingStreet">Ulica i numer</Label>
                       <Input
@@ -1340,9 +1461,150 @@ export default function CheckoutPage() {
                 )}
               </Card>
 
-              {/* Payment Method */}
+              {/* Step 2 */}
+              <div ref={deliveryRef} className="scroll-mt-28">
+                <StepHeading step={2} title="Dostawa" />
+              </div>
+              {isHurt ? (
+                <Card className="p-4 md:p-6">
+                  <p className="text-sm text-muted-foreground">
+                    Dostawa dla klientów hurtowych jest ustalana indywidualnie po złożeniu
+                    zamówienia.
+                  </p>
+                </Card>
+              ) : (
+                <Card className="p-4 md:p-6 gap-4">
+                  <p className="flex items-center gap-2 font-medium">
+                    <Truck className="h-5 w-5 shrink-0 text-primary" />
+                    {hasPreorder ? PREORDER_DELIVERY_NOTICE : DELIVERY_TIME_NOTICE}
+                  </p>
+                  {isLoadingShipping ? (
+                    <div className="flex items-center justify-center py-4">
+                      <Loader2 className="w-6 h-6 animate-spin" />
+                    </div>
+                  ) : shippingError ? (
+                    <div className="text-red-500">{shippingError}</div>
+                  ) : (
+                    <RadioGroup
+                      value={selectedShippingMethod || ""}
+                      aria-label="Metoda dostawy"
+                      onValueChange={(value) => {
+                        selectShippingMethod(value);
+                        if (value === POINT_MAP_ID) openPointMap();
+                      }}
+                    >
+                      {visibleServices.length === 0 ? (
+                        <div className="text-sm text-muted-foreground">
+                          Brak dostępnych metod dostawy dla wybranej metody płatności
+                        </div>
+                      ) : (
+                        visibleServices.map((method) => {
+                          const isMapOption = method.service_id === POINT_MAP_ID;
+                          const isActive = selectedShippingMethod === method.service_id;
+                          const isOverPointLimit = isMapOption && paczkomatDisabled;
+                          const prices = (
+                            isMapOption
+                              ? pointPrices
+                              : [{ label: "", price: getServicePrice(method.service_id) }]
+                          ).filter((entry) => entry.price !== null);
+                          const isUnavailable = isQuoteReady && prices.length === 0;
+                          const isMethodDisabled = isOverPointLimit || (isUnavailable && !isActive);
+
+                          return (
+                            <div
+                              key={method.service_id}
+                              className={`flex flex-col gap-2 border rounded-md p-3 ${
+                                isMethodDisabled ? "opacity-60" : ""
+                              } ${isActive ? "border-primary bg-primary/5" : ""}`}
+                            >
+                              <div className="flex items-center gap-3">
+                                <RadioGroupItem
+                                  value={method.service_id}
+                                  id={`shipping-${method.service_id}`}
+                                  disabled={isMethodDisabled}
+                                  className="shrink-0"
+                                />
+                                <Label
+                                  htmlFor={`shipping-${method.service_id}`}
+                                  className="min-h-8 flex-1 cursor-pointer justify-between gap-4 leading-snug"
+                                >
+                                  <span>{method.name}</span>
+                                  <span className="flex flex-col items-end gap-1 text-right">
+                                    {isOverPointLimit ? null : !isQuoteReady ? (
+                                      <Loader2
+                                        className="h-4 w-4 animate-spin"
+                                        aria-label="Ładowanie ceny"
+                                      />
+                                    ) : isUnavailable ? (
+                                      <span className="font-normal">niedostępna</span>
+                                    ) : (
+                                      prices.map(({ label, price }) => (
+                                        <span key={label} className="whitespace-nowrap">
+                                          {label && (
+                                            <span className="font-normal text-muted-foreground">
+                                              {label}{" "}
+                                            </span>
+                                          )}
+                                          {formatPLN(price)}
+                                        </span>
+                                      ))
+                                    )}
+                                  </span>
+                                </Label>
+                              </div>
+                              {isOverPointLimit && (
+                                <div className="pl-7 text-xs text-amber-700">
+                                  Dostawa do paczkomatu/punktu dostępna tylko dla maks. 2 zestawów w
+                                  koszyku.
+                                </div>
+                              )}
+                              {isMapOption && isActive && !isOverPointLimit && (
+                                <div className="pl-7 mt-2 space-y-2">
+                                  <Button type="button" variant="outline" onClick={openPointMap}>
+                                    {selectedPointId ? "Zmień punkt na mapie" : "Wybierz punkt na mapie"}
+                                  </Button>
+
+                                  {/* Apaczka Widget Inputs */}
+                                  <input id="apaczka_point_id" ref={pointInputRef} type="hidden" />
+                                  <input id="apaczka_supplier" ref={supplierInputRef} type="hidden" />
+                                  <input
+                                    id="apaczka_point_type"
+                                    type="hidden"
+                                    value={selectedPointType}
+                                    readOnly
+                                  />
+
+                                  <div className="text-xs text-muted-foreground">
+                                    {selectedPointId ? (
+                                      <>
+                                        Wybrany punkt: {selectedPointId}{" "}
+                                        {selectedSupplier && `(${selectedSupplier})`}
+                                      </>
+                                    ) : (
+                                      <span className="text-red-500">
+                                        Wybór punktu jest wymagany dla tej metody
+                                      </span>
+                                    )}
+                                  </div>
+                                </div>
+                              )}
+                            </div>
+                          );
+                        })
+                      )}
+                    </RadioGroup>
+                  )}
+                  {deliveryError && (
+                    <p role="alert" className="text-sm text-red-600">
+                      {deliveryError}
+                    </p>
+                  )}
+                </Card>
+              )}
+
+              {/* Step 3 */}
+              <StepHeading step={3} title="Płatność" />
               <Card className="p-4 md:p-6">
-                <h2 className="text-lg md:text-xl font-semibold mb-4">Metoda płatności</h2>
                 <RadioGroup
                   value={formData.paymentMethod}
                   onValueChange={handlePaymentMethodChange}
@@ -1385,170 +1647,6 @@ export default function CheckoutPage() {
                 </RadioGroup>
               </Card>
 
-              {/* Shipping Method Selection */}
-              {isHurt ? (
-                <div className="space-y-2 bg-white shadow p-4 rounded-lg">
-                  <h3 className="text-lg font-semibold">Dostawa</h3>
-                  <p className="text-sm text-muted-foreground">
-                    Dostawa dla klientów hurtowych ustalania jest ustalana indydwualnie po złożeniu
-                    zamówienia.
-                  </p>
-                </div>
-              ) : (
-                <div className="space-y-4 bg-white  shadow p-4 rounded-lg">
-                  <h3 className="text-lg font-semibold">Metoda dostawy</h3>
-                  {isLoadingShipping ? (
-                    <div className="flex items-center justify-center py-4">
-                      <Loader2 className="w-6 h-6 animate-spin" />
-                    </div>
-                  ) : shippingError ? (
-                    <div className="text-red-500">{shippingError}</div>
-                  ) : (
-                    <RadioGroup
-                      value={selectedShippingMethod || ""}
-                      onValueChange={(value) => {
-                        if (value === "APACZKA_MAP" && paczkomatDisabled) return;
-                        setSelectedShippingMethod(value);
-                        setFormData((prev) => ({
-                          ...prev,
-                          shippingMethodId: value,
-                        }));
-                        // Reset point selection when method changes
-                        setSelectedPointId("");
-                        setSelectedSupplier("");
-
-                        // If user selected the generic 'Dostawa do punktu', open the Apaczka map immediately
-                        if (value === "APACZKA_MAP") {
-                          try {
-                            apaczkaMapRef.current?.setFilterSupplierAllowed?.(["DPD", "INPOST"]);
-                            apaczkaMapRef.current?.show?.({
-                              address: { street: formData.street, city: formData.city },
-                            });
-                          } catch (e) {
-                            console.warn("Could not open Apaczka map on selection", e);
-                          }
-                        }
-                      }}
-                    >
-                      {visibleServices.length === 0 ? (
-                        <div className="text-sm text-muted-foreground">
-                          Brak dostępnych metod dostawy dla wybranej metody płatności
-                        </div>
-                      ) : (
-                        visibleServices.map((method) => {
-                          const isDoorToPoint =
-                            method.door_to_point === "1" || method.service_id === "APACZKA_MAP";
-                          const isActive = selectedShippingMethod === method.service_id;
-                          const isMapOption = method.service_id === "APACZKA_MAP";
-                          const isMethodDisabled = isMapOption && paczkomatDisabled;
-                          const label =
-                            method.service_id === "APACZKA_MAP" ? method.name : method.name;
-                          return (
-                            <div
-                              key={method.service_id}
-                              className={`flex flex-col gap-2 border rounded-md p-3 ${
-                                isMethodDisabled ? "opacity-60" : ""
-                              }`}
-                            >
-                              <div className="flex items-center space-x-2">
-                                <RadioGroupItem
-                                  value={method.service_id}
-                                  id={`shipping-${method.service_id}`}
-                                  disabled={isMethodDisabled}
-                                />
-                                <Label htmlFor={`shipping-${method.service_id}`}>
-                                  {label} {method.delivery_time ? ` - ${method.delivery_time}` : ""}
-                                </Label>
-                              </div>
-                              {isMethodDisabled && (
-                                <div className="pl-7 text-xs text-amber-700">
-                                  Dostawa do paczkomatu/punktu dostępna tylko dla maks. 2 produktów
-                                  w koszyku.
-                                </div>
-                              )}
-                              {isDoorToPoint && isActive && !isMethodDisabled && (
-                                <div className="pl-7 mt-2 space-y-2">
-                                  <div className="text-sm text-muted-foreground">
-                                    Wybierz punkt dostawy na mapie poniżej.
-                                  </div>
-
-                                  {/* Show a simple button that opens the Apaczka map modal. The widget will update
-                                    the hidden inputs `apaczka_point_id` and `apaczka_supplier` when a point is selected. */}
-                                  <div>
-                                    <div className="flex items-center gap-2">
-                                      <Button
-                                        type="button"
-                                        variant="outline"
-                                        onClick={() => {
-                                          try {
-                                            setSelectedShippingMethod("APACZKA_MAP");
-                                            setFormData((prev) => ({
-                                              ...prev,
-                                              shippingMethodId: "APACZKA_MAP",
-                                            }));
-                                            apaczkaMapRef.current?.setFilterSupplierAllowed?.([
-                                              "DHL_PARCEL",
-                                              "DPD",
-                                              "INPOST",
-                                            ]);
-                                            // open the map modal centered on address
-                                            apaczkaMapRef.current?.show?.({
-                                              address: {
-                                                street: formData.street,
-                                                city: formData.city,
-                                              },
-                                            });
-                                          } catch (e) {
-                                            console.warn("Could not open Apaczka map", e);
-                                          }
-                                        }}
-                                      >
-                                        Wybierz punkt na mapie
-                                      </Button>
-                                    </div>
-
-                                    {/* Hidden inputs for widget to write selection into */}
-                                    <input
-                                      id="apaczka_point_id"
-                                      ref={pointInputRef}
-                                      type="hidden"
-                                    />
-                                    <input
-                                      id="apaczka_supplier"
-                                      ref={supplierInputRef}
-                                      type="hidden"
-                                    />
-                                    <input
-                                      id="apaczka_point_type"
-                                      type="hidden"
-                                      value={selectedPointType}
-                                      readOnly
-                                    />
-                                  </div>
-
-                                  <div className="text-xs text-muted-foreground">
-                                    {selectedPointId ? (
-                                      <>
-                                        Wybrany punkt: {selectedPointId}{" "}
-                                        {selectedSupplier && `( ${selectedSupplier} )`}
-                                      </>
-                                    ) : (
-                                      <span className="text-red-500">
-                                        Wybór punktu jest wymagany dla tej metody
-                                      </span>
-                                    )}
-                                  </div>
-                                </div>
-                              )}
-                            </div>
-                          );
-                        })
-                      )}
-                    </RadioGroup>
-                  )}
-                </div>
-              )}
-
               {/* Terms and Conditions Acceptance */}
               <div className="flex items-start gap-3 p-4 bg-white shadow rounded-lg">
                 <input
@@ -1585,9 +1683,18 @@ export default function CheckoutPage() {
                   htmlFor="newsletterConsent"
                   className="text-sm leading-relaxed cursor-pointer"
                 >
-                  Chcę otrzymywać newsletter z promocjami i nowościami
+                  Chcę otrzymywać newsletter z promocjami i nowościami (opcjonalnie)
                 </label>
               </div>
+
+              {/* Mobile Totals */}
+              <Card className="p-4 gap-2 lg:hidden">{renderTotals("Do zapłaty")}</Card>
+
+              {formData.paymentMethod === "STRIPE" && (
+                <p className="text-center text-sm text-muted-foreground">
+                  BLIK lub kartę wybierzesz na następnym ekranie, po przekierowaniu do płatności.
+                </p>
+              )}
 
               <Button
                 type="submit"
@@ -1650,6 +1757,8 @@ export default function CheckoutPage() {
             <div className="space-y-0">
               {cartItems.map((item, index) => {
                 const inactive = hasPreorder && !item.isPreorder;
+                const itemsPerPack = packSizes[item.id] ?? item.itemsPerPack;
+                const packLabel = getPackLabel(item.name, itemsPerPack);
 
                 return (
                 <div
@@ -1669,6 +1778,7 @@ export default function CheckoutPage() {
                     <div className="flex justify-between">
                       <div>
                         <h3 className="font-medium">{item.name}</h3>
+                        {packLabel && <p className="text-sm text-muted-foreground">{packLabel}</p>}
                         {item.isPreorder && (
                           <span className="mt-1 inline-flex rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                             PREORDER
@@ -1694,7 +1804,9 @@ export default function CheckoutPage() {
                         >
                           -
                         </button>
-                        <span>{item.quantity}</span>
+                        <span className="whitespace-nowrap">
+                          {formatPackCount(item.quantity, itemsPerPack)}
+                        </span>
                         <button
                           type="button"
                           onClick={() => updateQuantity(item.id, item.quantity + 1)}
@@ -1772,34 +1884,7 @@ export default function CheckoutPage() {
             </div>
 
             <div className="border-t mx-4 pt-4 space-y-2">
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Suma częściowa</span>
-                <span>{formatPLN(subtotal)}</span>
-              </div>
-
-              {discountAmount > 0 && (
-                <div className="flex justify-between text-green-600">
-                  <span>Rabat ({appliedDiscount?.label})</span>
-                  <span>-{formatPLN(discountAmount)}</span>
-                </div>
-              )}
-
-              <div className="flex justify-between">
-                <span className="text-muted-foreground">Dostawa</span>
-                <span>
-                  {isHurt
-                    ? "Dostawa firmowa"
-                    : shippingCostDisplay === null
-                      ? "—"
-                      : isLoadingValuation
-                        ? "..."
-                        : formatPLN(shippingCostDisplay)}
-                </span>
-              </div>
-              <div className="flex justify-between font-medium text-lg pt-2">
-                <span>Razem</span>
-                <span>{formatPLN(total)}</span>
-              </div>
+              {renderTotals("Razem")}
             </div>
           </Card>
         </div>

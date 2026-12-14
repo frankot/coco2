@@ -1,9 +1,11 @@
+import { getPackProductName } from "@/lib/pack-label";
+
 type SavedOrder = {
   shippingCostInCents: number;
   orderItems: {
     quantity: number;
     pricePerItemInCents: number;
-    product: { name: string; imagePaths: string[] };
+    product: { name: string; imagePaths: string[]; itemsPerPack: number };
   }[];
 };
 
@@ -25,7 +27,7 @@ export function buildOrderLineItems(order: SavedOrder) {
     price_data: {
       currency: "pln",
       product_data: {
-        name: item.product.name,
+        name: getPackProductName(item.product.name, item.product.itemsPerPack),
         images: item.product.imagePaths.slice(0, 1),
       },
       unit_amount: item.pricePerItemInCents,
