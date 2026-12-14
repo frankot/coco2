@@ -6,15 +6,17 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { getServerSession } from "next-auth";
 import { SHIPPING_COUNTRY } from "@/lib/shipping-country";
-import { FALLBACK_SHIPPING_COST_IN_CENTS } from "@/lib/delivery";
+import { formatPLN } from "@/lib/formatter";
+import { getServicePrice, getShippingPrices, getShippingServices } from "@/lib/shipping-quote";
+import { findPointService, getCourierServices } from "@/lib/shipping-services";
 import { getMaxPacks, RETAIL_MAX_PACKS_MESSAGE } from "@/lib/order-limits";
 import { authOptions } from "@/lib/auth";
 import { createOrUpdateUser } from "@/lib/auth-utils";
 import { sendOrderPlacedEmail } from "@/lib/order-emails";
 import { generateAndSendInvoice } from "@/lib/invoice";
 import { isValidNip } from "@/lib/validators/nip";
-import { valuationKey, getCached, setCached } from "@/lib/apaczka-cache";
 import { logError } from "@/lib/logger";
+import type { ApaczkaService } from "@/types/apaczka";
 
 function normalizePhonePL(input: string): string | null {
   if (!input) return null;
@@ -41,14 +43,14 @@ const orderFormSchema = z.object({
   country: z.string().optional().transform(() => SHIPPING_COUNTRY),
   paymentMethod: z.enum(["COD", "STRIPE", "INVOICE_DEFERRED"]),
   shippingMethodId: z.string().optional(),
-  shippingServiceName: z.string().optional(),
-  shippingCostInCents: z.number().int().min(0).max(50000).optional(),
+  // Price shown to the customer, compared with the server price
+  shippingCostInCents: z.number().int().min(0).optional(),
   cartItems: z.array(
     z.object({
       id: z.string(),
       name: z.string(),
       priceInCents: z.number(),
-      quantity: z.number().min(1).max(50, "Maksymalna ilość to 50"),
+      quantity: z.number().int().min(1).max(50, "Maksymalna ilość to 50"),
       imagePath: z.string(),
     })
   ),
@@ -242,123 +244,57 @@ export async function createOrder(formData: OrderFormData) {
       normalizedShippingPhone = parsed;
     }
 
-    // Use client-provided shipping cost if available (they already fetched from Apaczka)
-    // Only fall back to server-side valuation when not provided
-    let shippingCostInCents = isHurt ? 0 : FALLBACK_SHIPPING_COST_IN_CENTS;
-    if (!isHurt && validatedData.shippingCostInCents != null && validatedData.shippingCostInCents > 0) {
-      shippingCostInCents = validatedData.shippingCostInCents;
-    } else if (!isHurt) try {
-      const products = await prisma.product.findMany({
-        where: {
-          id: { in: productIds },
-          isVisible: true,
-          OR: [
-            { isAvailable: true },
-            { isPreorder: true, preorderAvailableAt: { gt: now } },
-          ],
-        },
-        select: {
-          id: true,
-          weightKg: true,
-          lengthCm: true,
-          widthCm: true,
-          heightCm: true,
-          priceInCents: true,
-        },
-      });
-      const prodMap = new Map(products.map((p) => [p.id, p]));
-
-      // Multipack: max 4 units per pack, 2x2 layer
-      const packItems = validatedData.cartItems
-        .map((item) => {
-          const prod = prodMap.get(item.id);
-          if (!prod) return null;
-          return {
-            lengthCm: prod.lengthCm,
-            widthCm: prod.widthCm,
-            heightCm: prod.heightCm,
-            weightKg: prod.weightKg,
-            quantity: item.quantity,
-          };
-        })
-        .filter((p): p is NonNullable<typeof p> => p !== null);
-
-      // Use shipping address for valuation when addresses differ
-      const receiverStreet = validatedData.sameAddress ? validatedData.street : (validatedData.shippingStreet || validatedData.street);
-      const receiverCity = validatedData.sameAddress ? validatedData.city : (validatedData.shippingCity || validatedData.city);
-      const receiverPostalCode = validatedData.sameAddress ? validatedData.postalCode : (validatedData.shippingPostalCode || validatedData.postalCode);
-
-      const cacheKey = valuationKey({
-        serviceId: String(validatedData.shippingMethodId),
-        receiverPostal: receiverPostalCode,
-        items: validatedData.cartItems.map((i) => ({ id: i.id, quantity: i.quantity })),
-      });
-      const cached = getCached(cacheKey);
-      if (cached !== null) {
-        shippingCostInCents = cached;
-      } else {
-      const apMod = await import("@/lib/apaczka");
-      const Apaczka = apMod.default;
-      const order = {
-        service_id: Number(validatedData.shippingMethodId) || 0,
-        address: {
-          sender: {
-            country_code: process.env.SENDER_COUNTRY_CODE || "PL",
-            name: process.env.SENDER_NAME || "",
-            line1: process.env.SENDER_LINE1 || "",
-            line2: process.env.SENDER_LINE2 || "",
-            postal_code: process.env.SENDER_POSTAL_CODE || "",
-            state_code: process.env.SENDER_STATE_CODE || "",
-            city: process.env.SENDER_CITY || "",
-            is_residential: 0,
-            contact_person: process.env.SENDER_CONTACT_PERSON || "",
-            email: process.env.SENDER_EMAIL || "",
-            phone: process.env.SENDER_PHONE || "",
-          },
-          receiver: {
-            country_code: "PL",
-            name: `${validatedData.firstName} ${validatedData.lastName}`,
-            line1: receiverStreet,
-            line2: "",
-            postal_code: receiverPostalCode,
-            state_code: "",
-            city: receiverCity,
-            is_residential: 1,
-            contact_person: `${validatedData.firstName} ${validatedData.lastName}`,
-            email: validatedData.email,
-            phone: normalizedShippingPhone || "",
-          },
-        },
-        shipment: apMod.buildApaczkaShipments(packItems),
-        shipment_value: subtotalInCents,
-        shipment_currency: "PLN",
-        pickup: { type: "SELF" },
-      };
-
-      const valuation = await Apaczka.orderValuation(order);
-      const priceTable = valuation.response?.price_table;
-      if (priceTable) {
-        const serviceId = String(validatedData.shippingMethodId);
-        if (priceTable[serviceId]) {
-          const grossStr =
-            (priceTable[serviceId] as any).price_gross ??
-            (priceTable[serviceId] as any).price ??
-            "0";
-          shippingCostInCents = Math.round(parseFloat(grossStr));
-        } else {
-          // If specific service not found, use cheapest available
-          const prices = Object.values(priceTable)
-            .map((v: any) => Math.round(parseFloat(v.price_gross ?? v.price ?? "0")))
-            .filter((p) => p > 0);
-          if (prices.length > 0) {
-            shippingCostInCents = Math.min(...prices);
-          }
+    // Delivery Service And Price (server side)
+    let shippingCostInCents = 0;
+    let shippingService: ApaczkaService | undefined;
+    if (!isHurt) {
+      try {
+        const services = (await getShippingServices()).response.services;
+        shippingService = validatedData.apaczkaPointId
+          ? findPointService(
+              services,
+              validatedData.apaczkaPointSupplier ?? "",
+              validatedData.apaczkaPointId
+            )
+          : getCourierServices(services).find(
+              (s) => s.service_id === validatedData.shippingMethodId
+            );
+        if (!shippingService) {
+          return { success: false, error: "Ta metoda dostawy jest niedostępna. Wybierz inną." };
         }
+
+        const shippingQuote = await getShippingPrices({
+          cartItems: validatedData.cartItems,
+          postalCode: validatedData.sameAddress
+            ? validatedData.postalCode
+            : validatedData.shippingPostalCode || validatedData.postalCode,
+          city: validatedData.sameAddress
+            ? validatedData.city
+            : validatedData.shippingCity || validatedData.city,
+        });
+        const price = getServicePrice(shippingQuote, shippingService.service_id);
+        if (price === null) {
+          return {
+            success: false,
+            error: "Ta metoda dostawy jest niedostępna dla tego zamówienia. Wybierz inną.",
+            shippingQuote,
+          };
+        }
+        if (price !== validatedData.shippingCostInCents) {
+          return {
+            success: false,
+            error: `Koszt dostawy zmienił się na ${formatPLN(price)}. Sprawdź nową kwotę i złóż zamówienie ponownie.`,
+            shippingQuote,
+          };
+        }
+        shippingCostInCents = price;
+      } catch (e) {
+        logError("kasa.shippingQuote", e);
+        return {
+          success: false,
+          error: "Nie udało się potwierdzić kosztu dostawy. Spróbuj ponownie za chwilę.",
+        };
       }
-      setCached(cacheKey, shippingCostInCents);
-      }
-    } catch (e) {
-      logError("kasa.apaczka.valuation", e);
     }
 
     // Validate and apply discount code
@@ -447,23 +383,6 @@ export async function createOrder(formData: OrderFormData) {
           existingOrderId: recentPending.id,
           accessToken: retryToken,
         };
-      }
-    }
-
-    // Resolve Apaczka D2P service outside transaction (external API call)
-    let finalServiceId: string | null = isHurt ? null : (validatedData.shippingMethodId ?? null);
-    if (!isHurt && validatedData.apaczkaPointId && validatedData.apaczkaPointSupplier) {
-      try {
-        const Apaczka = (await import("@/lib/apaczka")).default;
-        const correctServiceId = await Apaczka.findD2PService(
-          validatedData.apaczkaPointSupplier,
-          validatedData.apaczkaPointId
-        );
-        if (correctServiceId) {
-          finalServiceId = String(correctServiceId);
-        }
-      } catch (e) {
-        // D2P resolution is best-effort; order can proceed with original service ID
       }
     }
 
@@ -566,8 +485,8 @@ export async function createOrder(formData: OrderFormData) {
           discountCodeId: verifiedDiscountCodeId || undefined,
           discountCodeValue: verifiedDiscountCodeValue || undefined,
           discountAmountInCents,
-          shippingServiceId: isHurt ? null : finalServiceId,
-          shippingServiceName: isHurt ? null : (validatedData.shippingServiceName || undefined),
+          shippingServiceId: shippingService?.service_id ?? null,
+          shippingServiceName: shippingService?.name ?? null,
           apaczkaPointId: !isHurt ? validatedData.apaczkaPointId?.trim() || undefined : undefined,
           apaczkaPointSupplier:
             !isHurt && validatedData.apaczkaPointSupplier

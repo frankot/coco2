@@ -33,6 +33,7 @@ import {
   PREORDER_DELIVERY_NOTICE,
 } from "@/lib/delivery";
 import { formatPackCount, getPackLabel } from "@/lib/pack-label";
+import { findPointService, getCourierServices } from "@/lib/shipping-services";
 import { ApaczkaService } from "@/types/apaczka";
 import { trackBeginCheckout } from "@/lib/analytics";
 
@@ -65,16 +66,6 @@ const POINT_SUPPLIERS = [
   { id: "INPOST", label: "InPost Paczkomat" },
 ];
 const POINT_SUPPLIER_IDS = POINT_SUPPLIERS.map((supplier) => supplier.id);
-
-// Apaczka Price Table To Grosze
-function parsePriceTable(priceTable?: Record<string, { price_gross?: string; price?: string }>) {
-  const prices: Record<string, number> = {};
-  for (const [serviceId, value] of Object.entries(priceTable ?? {})) {
-    const price = Math.round(parseFloat(value.price_gross ?? value.price ?? "0"));
-    if (price > 0) prices[serviceId] = price;
-  }
-  return prices;
-}
 
 // Checkout Step Heading
 function StepHeading({ step, title }: { step: number; title: string }) {
@@ -518,10 +509,9 @@ export default function CheckoutPage() {
             signal: controller.signal,
           });
           const data = await res.json();
-          const prices = parsePriceTable(data.response?.price_table);
           if (controller.signal.aborted) return;
-          if (Object.keys(prices).length > 0) {
-            setShippingQuote({ cartKey, prices, isFallback: false });
+          if (res.ok && data.prices) {
+            setShippingQuote({ cartKey, prices: data.prices, isFallback: data.isFallback });
             return;
           }
         } catch (e) {
@@ -545,166 +535,13 @@ export default function CheckoutPage() {
     };
   }, [cartKey, quotePostalCode, quoteCity, isHurt, status]);
 
-  // Compute visible services depending on selected payment method
-  const visibleServices = (() => {
-    const allowedSuppliers = ["DPD", "INPOST", "DHL"];
-    // Keep only allowed suppliers from the fetched list
-    const allowed = shippingMethods.filter((s) => allowedSuppliers.includes(s.supplier));
-
-    // Helper selectors
-    const preferName = (s: ApaczkaService, names: string[]) =>
-      names.some((n) => s.name.toLowerCase() === n.toLowerCase());
-    const badName = (s: ApaczkaService) => {
-      const n = s.name.toLowerCase();
-      return (
-        n.includes("allegro") ||
-        n.includes("smart") ||
-        n.includes("europa") ||
-        n.includes("max") ||
-        /\bdo\s*\d{1,2}:\d{2}/.test(n) // time-window services
-      );
-    };
-    const pickCanonical = (
-      supplier: string,
-      list: ApaczkaService[],
-      predicate: (s: ApaczkaService) => boolean,
-      preferredNames: string[]
-    ) => {
-      const pool = list.filter((s) => s.supplier === supplier && predicate(s) && !badName(s));
-      if (pool.length === 0) return undefined;
-      const exact = pool.find((s) => preferName(s, preferredNames));
-      if (exact) return exact;
-      // fallback: pick the shortest name as the most generic
-      return pool.sort((a, b) => a.name.length - b.name.length)[0];
-    };
-
-    // If a supplier doesn't have an exact door_to_door match, fallback to any available non-bad service
-    const pickAnyFallback = (supplier: string) => {
-      const pool = allowed.filter((s) => s.supplier === supplier && !badName(s));
-      if (pool.length === 0) return undefined;
-      return pool.sort((a, b) => a.name.length - b.name.length)[0];
-    };
-
-    const suppliers = ["DPD", "INPOST", "DHL"] as const;
-
-    if (formData.paymentMethod === "COD") {
-      // Exactly 3 door-to-door: create a synthetic 'Pobranie' entry per supplier
-      const picks = suppliers
-        .map((sup) =>
-          pickCanonical(
-            sup,
-            allowed,
-            (s) => s.door_to_door === "1",
-            sup === "DPD"
-              ? ["DPD Kurier"]
-              : sup === "INPOST"
-                ? ["InPost Kurier"]
-                : ["DHL Parcel Kurier", "DHL Kurier"]
-          )
-        )
-        .filter(Boolean) as ApaczkaService[];
-      // Map to synthetic COD-only entries
-      return picks.map(
-        (d) =>
-          ({
-            service_id: `${d.service_id}_COD`,
-            name: `${d.name} - Pobranie`,
-            supplier: d.supplier,
-            delivery_time: d.delivery_time,
-            door_to_door: d.door_to_door,
-            door_to_point: d.door_to_point,
-            point_to_point: d.point_to_point,
-            // underlying id for API calls
-            underlying_service_id: d.service_id,
-          }) as any as ApaczkaService
-      );
-    }
-
-    // STRIPE: 3 door-to-door + 3 door-to-point + 1 point-to-point (e.g., Paczkomaty)
-    const d2d = suppliers
-      .map((sup) =>
-        pickCanonical(
-          sup,
-          allowed,
-          (s) => s.door_to_door === "1",
-          sup === "DPD"
-            ? ["DPD Kurier"]
-            : sup === "INPOST"
-              ? ["InPost Kurier"]
-              : ["DHL Parcel Kurier", "DHL Kurier"]
-        )
-      )
-      .filter(Boolean) as ApaczkaService[];
-
-    const d2p = suppliers
-      .map((sup) =>
-        pickCanonical(
-          sup,
-          allowed,
-          (s) => s.door_to_point === "1",
-          sup === "DPD"
-            ? ["DPD Pickup", "DPD Punkt"]
-            : sup === "INPOST"
-              ? ["InPost Punkt Odbioru"]
-              : ["DHL Parcelshop", "DHL Punkt"]
-        )
-      )
-      .filter(Boolean) as ApaczkaService[];
-
-    // One point-to-point, prefer INPOST Paczkomaty
-    const p2pPreferred = pickCanonical("INPOST", allowed, (s) => s.point_to_point === "1", [
-      "InPost Paczkomaty",
-      "Paczkomaty",
-    ]);
-    const p2pFallback = suppliers
-      .map((sup) => pickCanonical(sup, allowed, (s) => s.point_to_point === "1", []))
-      .find(Boolean);
-    const p2p = p2pPreferred || p2pFallback;
-
-    // For STRIPE construct synthetic entries: for each supplier create a prepaid row only (card)
-    const result: ApaczkaService[] = [];
-    suppliers.forEach((sup) => {
-      const d = pickCanonical(
-        sup,
-        allowed,
-        (s) => s.door_to_door === "1",
-        sup === "DPD"
-          ? ["DPD Kurier"]
-          : sup === "INPOST"
-            ? ["InPost Kurier"]
-            : ["DHL Parcel Kurier", "DHL Kurier"]
-      );
-      if (d) {
-        // Prepaid (card) row only
-        result.push({
-          service_id: `${d.service_id}_PREPAID`,
-          name: `${d.name}`,
-          supplier: d.supplier,
-          delivery_time: d.delivery_time,
-          door_to_door: d.door_to_door,
-          door_to_point: d.door_to_point,
-          point_to_point: d.point_to_point,
-          underlying_service_id: d.service_id,
-        } as any as ApaczkaService);
-      }
-    });
-
-    // Do not add per-supplier door-to-point entries. Instead expose a single generic
-    // 'Dostawa do punktu' option that opens the Apaczka map. The map will return
-    // both supplier and point id which we persist on the order.
-    if (p2p || d2p.length > 0) {
-      const synthetic: any = {
-        service_id: "APACZKA_MAP",
-        name: "Dostawa do punktu",
-        supplier: "APACZKA_MAP",
-        delivery_time: "",
-        underlying_service_id: null,
-      };
-      result.push(synthetic as ApaczkaService);
-    }
-
-    return result;
-  })();
+  // Delivery Options
+  const visibleServices = [
+    ...getCourierServices(shippingMethods).map(({ service_id, name }) => ({ service_id, name })),
+    ...(POINT_SUPPLIER_IDS.some((id) => findPointService(shippingMethods, id))
+      ? [{ service_id: POINT_MAP_ID, name: "Dostawa do punktu" }]
+      : []),
+  ];
 
   // Select Shipping Method
   const selectShippingMethod = (methodId: string | null) => {
@@ -806,76 +643,20 @@ export default function CheckoutPage() {
     setError(null);
 
     try {
-      // Resolve synthetic service ids to real Apaczka service ids
-      let resolvedServiceId = formData.shippingMethodId;
-      // HURT: no shipping method used; leave empty
-      if (isHurt) {
-        resolvedServiceId = "";
-      } else {
-        // If synthetic (ends with _COD, _PREPAID, _D2P) strip suffix and find underlying id
-        if (resolvedServiceId && resolvedServiceId.endsWith("_COD")) {
-          resolvedServiceId = resolvedServiceId.replace(/_COD$/, "");
-        } else if (resolvedServiceId && resolvedServiceId.endsWith("_PREPAID")) {
-          resolvedServiceId = resolvedServiceId.replace(/_PREPAID$/, "");
-        } else if (resolvedServiceId && resolvedServiceId.endsWith("_D2P")) {
-          resolvedServiceId = resolvedServiceId.replace(/_D2P$/, "");
-        }
-
-        // If user picked the generic APACZKA_MAP option, resolve by selectedSupplier
-        if (formData.shippingMethodId === "APACZKA_MAP") {
-          if (!selectedSupplier) {
-            setError("Wybierz dostawcę punktu na mapie");
-            submittingLock.current = false;
-            setIsSubmitting(false);
-            return;
-          }
-          const match = findPointService(selectedSupplier, selectedPointId);
-          if (!match) {
-            setError("Nie znaleziono usługi punktowej dla wybranego przewoźnika");
-            submittingLock.current = false;
-            setIsSubmitting(false);
-            return;
-          }
-          resolvedServiceId = match.service_id;
-        }
-
-        const serviceMeta = shippingMethods.find((s) => s.service_id === resolvedServiceId);
-        if (serviceMeta?.door_to_point === "1" && !selectedPointId) {
-          setError("Wybierz punkt odbioru dla tej metody dostawy");
-          submittingLock.current = false;
-          setIsSubmitting(false);
-          return;
-        }
-      }
-
-      // Strip synthetic suffix (_COD, _PREPAID, _D2P) before looking up in visibleServices
-      const lookupId = selectedShippingMethod
-        ?.replace(/_COD$/, "")
-        .replace(/_PREPAID$/, "")
-        .replace(/_D2P$/, "");
-
-      let selectedVisible: ApaczkaService | undefined;
-      if (lookupId === "APACZKA_MAP") {
-        // For map-based point delivery, find the actual D2P service that was resolved
-        selectedVisible = shippingMethods.find((s) => s.service_id === resolvedServiceId);
-      } else {
-        // Try exact match first (synthetic ID), then stripped ID
-        selectedVisible =
-          visibleServices.find((s) => s.service_id === selectedShippingMethod) ||
-          visibleServices.find((s) => s.service_id === lookupId);
-      }
-
-      // Use the same shipping cost the user saw in checkout — skip server re-computation
-      const orderShippingCost = getShippingCost();
+      // Selected Apaczka Service
+      const selectedService = isHurt
+        ? undefined
+        : selectedShippingMethod === POINT_MAP_ID
+          ? findPointService(shippingMethods, selectedSupplier, selectedPointId)
+          : shippingMethods.find((s) => s.service_id === selectedShippingMethod);
 
       // Prepare order data
       const orderData = {
         ...formData,
         cartItems: activeCartItems,
         userId: session?.user?.id,
-        shippingMethodId: resolvedServiceId,
-        shippingServiceName: selectedVisible?.name || undefined,
-        shippingCostInCents: orderShippingCost ?? undefined,
+        shippingMethodId: selectedService?.service_id ?? "",
+        shippingCostInCents: shippingCost ?? undefined,
         apaczkaPointId: selectedPointId || undefined,
         apaczkaPointSupplier: selectedSupplier || undefined,
         newsletterConsent,
@@ -896,10 +677,7 @@ export default function CheckoutPage() {
 
       if (result.success) {
         if (formData.paymentMethod === "STRIPE") {
-          // Use the same shipping cost the user saw in checkout — no re-read from DB
-          const checkoutShippingCost = getShippingCost();
-
-          // Create Stripe checkout session — map cart items to expected format
+          // Stripe Checkout Session
           const response = await fetch("/api/payments/stripe/create-checkout-session", {
             method: "POST",
             headers: {
@@ -907,13 +685,8 @@ export default function CheckoutPage() {
             },
             body: JSON.stringify({
               orderId: result.orderId,
-              items: activeCartItems.map((item) => ({
-                productId: item.id,
-                quantity: item.quantity,
-              })),
               email: formData.email,
               token: result.accessToken,
-              shippingCostInCents: checkoutShippingCost,
             }),
           });
 
@@ -945,6 +718,9 @@ export default function CheckoutPage() {
         }
       } else {
         setError(result.error || "Wystąpił błąd podczas składania zamówienia");
+        if ("shippingQuote" in result && result.shippingQuote) {
+          setShippingQuote({ cartKey, ...result.shippingQuote });
+        }
         const blockedOrderId = (result as any).existingOrderId || null;
         const blockedToken = (result as any).accessToken || "";
         setExistingOrderId(blockedOrderId);
@@ -989,29 +765,15 @@ export default function CheckoutPage() {
     window.dispatchEvent(new Event("cartUpdated"));
   };
 
-  // Point Service For Carrier
-  const findPointService = (supplier: string, pointId = "") => {
-    const supplierId = supplier.toUpperCase();
-    const candidates = shippingMethods.filter(
-      (s) => s.supplier === supplierId && s.door_to_point === "1" && s.domestic !== "0"
-    );
-    const findByName = (pattern: RegExp) => candidates.find((s) => pattern.test(s.name));
-    if (supplierId === "INPOST") {
-      const punkt = pointId.toUpperCase().startsWith("POP-") ? findByName(/punkt/i) : undefined;
-      return punkt || findByName(/paczkomat/i) || candidates[0];
-    }
-    return findByName(/pickup/i) || candidates[0];
-  };
-
   // Shipping Prices
   const isQuoteReady = shippingQuote?.cartKey === cartKey;
   const getServicePrice = (serviceId: string): number | null => {
     if (!shippingQuote || !isQuoteReady) return null;
     if (shippingQuote.isFallback) return FALLBACK_SHIPPING_COST_IN_CENTS;
-    return shippingQuote.prices[serviceId.replace(/_(COD|PREPAID|D2P)$/, "")] ?? null;
+    return shippingQuote.prices[serviceId] ?? null;
   };
   const getPointPrice = (supplier: string, pointId?: string): number | null => {
-    const service = findPointService(supplier, pointId);
+    const service = findPointService(shippingMethods, supplier, pointId);
     return service ? getServicePrice(service.service_id) : null;
   };
   const isPointSelected = selectedShippingMethod === POINT_MAP_ID && selectedPointId !== "";

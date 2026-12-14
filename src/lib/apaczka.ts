@@ -138,58 +138,6 @@ export const Apaczka = {
       points_type?: string[];
     }>("service_structure/", {});
   },
-  // Find the correct D2P service_id for a given supplier and point code
-  // Returns service_id that matches: door_to_point=1, domestic=1, and point type (Paczkomat vs Punkt for InPost)
-  async findD2PService(supplier: string, pointCode: string): Promise<number | null> {
-    try {
-      const svc = await this.serviceStructure();
-      const services = svc.response?.services || [];
-      const supplierUpper = supplier.toUpperCase();
-
-      // Map supplier to Apaczka API codes
-      const supplierMap: Record<string, string> = {
-        INPOST: "INPOST",
-        DPD: "DPD",
-        DHL: "DHL_PARCEL",
-        DHL_PARCEL: "DHL_PARCEL",
-      };
-      const mappedSupplier = supplierMap[supplierUpper] || supplierUpper;
-
-      // Filter for D2P domestic services for this supplier
-      const candidates = services.filter(
-        (s: any) =>
-          s.supplier?.toUpperCase() === mappedSupplier &&
-          s.door_to_point === "1" &&
-          s.domestic === "1"
-      );
-
-      if (candidates.length === 0) return null;
-
-      // For INPOST: distinguish between Paczkomat and Punkt based on point code
-      if (mappedSupplier === "INPOST") {
-        const pid = String(pointCode).toUpperCase();
-        if (pid.startsWith("POP-")) {
-          // POP- prefix = InPost Punkt (pickup point)
-          const punkt = candidates.find((s: any) => /punkt/i.test(s.name));
-          return punkt ? Number(punkt.service_id) : null;
-        } else {
-          // Regular code = Paczkomat (locker)
-          const paczkomat = candidates.find((s: any) => /paczkomat/i.test(s.name));
-          return paczkomat ? Number(paczkomat.service_id) : null;
-        }
-      } else if (mappedSupplier === "DPD") {
-        // For DPD: prefer "Pickup" service
-        const pickup = candidates.find((s: any) => /pickup/i.test(s.name));
-        return pickup ? Number(pickup.service_id) : Number(candidates[0].service_id);
-      }
-
-      // Default: return first candidate
-      return Number(candidates[0].service_id);
-    } catch (e) {
-      console.error("Failed to find D2P service:", e);
-      return null;
-    }
-  },
   orderValuation(order: OrderPayload) {
     return post<{ price_table: Record<string, { price: string; price_gross: string }> }>(
       "order_valuation/",
