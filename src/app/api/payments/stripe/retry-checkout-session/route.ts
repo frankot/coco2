@@ -1,6 +1,7 @@
 import prisma from "@/db";
 import { createRouteHandler, ApiError, readJson } from "@/lib/api";
 import { getOrigin } from "@/lib/get-origin";
+import { buildOrderLineItems } from "@/lib/order-line-items";
 import { stripe } from "@/lib/stripe";
 
 export const POST = createRouteHandler(
@@ -30,6 +31,7 @@ export const POST = createRouteHandler(
         id: true,
         status: true,
         paymentMethod: true,
+        shippingCostInCents: true,
         discountAmountInCents: true,
         discountCodeValue: true,
         orderItems: {
@@ -68,17 +70,7 @@ export const POST = createRouteHandler(
       throw new ApiError("Order has no items", 400);
     }
 
-    const lineItems = order.orderItems.map((item) => ({
-      price_data: {
-        currency: "pln",
-        product_data: {
-          name: item.product.name,
-          images: item.product.imagePaths.length > 0 ? [item.product.imagePaths[0]] : [],
-        },
-        unit_amount: item.pricePerItemInCents,
-      },
-      quantity: item.quantity,
-    }));
+    const lineItems = buildOrderLineItems(order);
 
     let discounts: { coupon: string }[] = [];
     if (order.discountAmountInCents && order.discountAmountInCents > 0) {

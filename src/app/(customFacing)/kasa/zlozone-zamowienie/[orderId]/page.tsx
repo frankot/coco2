@@ -11,6 +11,7 @@ import { authOptions } from "@/lib/auth";
 import { notFound, redirect } from "next/navigation";
 import { stripe } from "@/lib/stripe";
 import { getOrigin } from "@/lib/get-origin";
+import { buildOrderLineItems } from "@/lib/order-line-items";
 import { PurchaseTracker } from "./PurchaseTracker";
 
 export default async function OrderConfirmationPage({
@@ -66,17 +67,7 @@ export default async function OrderConfirmationPage({
   if (search?.retry === "true" && order.paymentMethod === "STRIPE" && order.status === "PENDING") {
     const origin = getOrigin();
     if (origin && order.orderItems.length > 0) {
-      const lineItems = order.orderItems.map((item) => ({
-        price_data: {
-          currency: "pln",
-          product_data: {
-            name: item.product.name,
-            images: item.product.imagePaths.length > 0 ? [item.product.imagePaths[0]] : [],
-          },
-          unit_amount: item.pricePerItemInCents,
-        },
-        quantity: item.quantity,
-      }));
+      const lineItems = buildOrderLineItems(order);
 
       let discounts: { coupon: string }[] = [];
       if (order.discountAmountInCents && order.discountAmountInCents > 0) {
