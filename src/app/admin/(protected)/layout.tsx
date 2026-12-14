@@ -26,6 +26,7 @@ export default async function AdminProtectedLayout({
         <NavLink href="/admin/zamowienia">Zamówienia</NavLink>
         <NavLink href="/admin/klienci">Klienci</NavLink>
         <NavLink href="/admin/rabaty">Rabaty</NavLink>
+        <NavLink href="/admin/cms/hero">CMS</NavLink>
         <div className="absolute right-10">
           <LogOut />
         </div>

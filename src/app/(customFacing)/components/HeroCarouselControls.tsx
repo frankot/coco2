@@ -2,11 +2,13 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight } from "lucide-react";
-import { carouselSlides } from "./heroSlides";
 
 const minSwipeDistance = 50;
 
-export function HeroCarouselControls() {
+type CarouselSlide = { label: string; isBanner: boolean };
+
+export function HeroCarouselControls({ slides }: { slides: CarouselSlide[] }) {
+  const slideCount = slides.length;
   const [currentSlide, setCurrentSlide] = useState(0);
   const [showArrows, setShowArrows] = useState(false);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
@@ -15,22 +17,23 @@ export function HeroCarouselControls() {
 
   const startAutoPlay = useCallback(() => {
     if (intervalRef.current) clearInterval(intervalRef.current);
+    if (slideCount < 2) return;
     intervalRef.current = setInterval(() => {
-      setCurrentSlide((prev) => (prev + 1) % carouselSlides.length);
+      setCurrentSlide((prev) => (prev + 1) % slideCount);
     }, 5000);
-  }, []);
+  }, [slideCount]);
 
   const nextSlide = useCallback(() => {
-    setCurrentSlide((prev) => (prev + 1) % carouselSlides.length);
+    setCurrentSlide((prev) => (prev + 1) % slideCount);
     setShowArrows(true);
     startAutoPlay();
-  }, [startAutoPlay]);
+  }, [slideCount, startAutoPlay]);
 
   const prevSlide = useCallback(() => {
-    setCurrentSlide((prev) => (prev - 1 + carouselSlides.length) % carouselSlides.length);
+    setCurrentSlide((prev) => (prev - 1 + slideCount) % slideCount);
     setShowArrows(true);
     startAutoPlay();
-  }, [startAutoPlay]);
+  }, [slideCount, startAutoPlay]);
 
   const goToSlide = (index: number) => {
     setCurrentSlide(index);
@@ -105,23 +108,25 @@ export function HeroCarouselControls() {
     };
   }, [nextSlide, prevSlide]);
 
-  const isPromoActive = carouselSlides[currentSlide].kind === "promo";
+  if (slideCount < 2) return null;
+
+  const isBannerActive = slides[currentSlide]?.isBanner;
 
   return (
     <>
       <div
         className={`absolute bottom-8 left-1/2 transform -translate-x-1/2 z-20 flex gap-2 ${
-          isPromoActive ? "max-lg:invisible" : ""
+          isBannerActive ? "max-lg:invisible" : ""
         }`}
       >
-        {carouselSlides.map((_, index) => (
+        {slides.map((slide, index) => (
           <button
             key={index}
             onClick={() => {
               goToSlide(index);
             }}
             className="min-h-12 min-w-12 flex items-center justify-center focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-            aria-label={`Przejdź do slajdu ${index + 1}: ${carouselSlides[index].title}`}
+            aria-label={`Przejdź do slajdu ${index + 1}: ${slide.label}`}
             aria-current={index === currentSlide ? "true" : undefined}
           >
             <span

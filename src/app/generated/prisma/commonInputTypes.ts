@@ -297,6 +297,40 @@ export type EnumNotificationStatusWithAggregatesFilter<$PrismaModel = never> = {
   _max?: Prisma.NestedEnumNotificationStatusFilter<$PrismaModel>
 }
 
+export type EnumHeroContentPositionFilter<$PrismaModel = never> = {
+  equals?: $Enums.HeroContentPosition | Prisma.EnumHeroContentPositionFieldRefInput<$PrismaModel>
+  in?: $Enums.HeroContentPosition[] | Prisma.ListEnumHeroContentPositionFieldRefInput<$PrismaModel>
+  notIn?: $Enums.HeroContentPosition[] | Prisma.ListEnumHeroContentPositionFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumHeroContentPositionFilter<$PrismaModel> | $Enums.HeroContentPosition
+}
+
+export type EnumHeroMobileFocusFilter<$PrismaModel = never> = {
+  equals?: $Enums.HeroMobileFocus | Prisma.EnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  in?: $Enums.HeroMobileFocus[] | Prisma.ListEnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.HeroMobileFocus[] | Prisma.ListEnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumHeroMobileFocusFilter<$PrismaModel> | $Enums.HeroMobileFocus
+}
+
+export type EnumHeroContentPositionWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.HeroContentPosition | Prisma.EnumHeroContentPositionFieldRefInput<$PrismaModel>
+  in?: $Enums.HeroContentPosition[] | Prisma.ListEnumHeroContentPositionFieldRefInput<$PrismaModel>
+  notIn?: $Enums.HeroContentPosition[] | Prisma.ListEnumHeroContentPositionFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumHeroContentPositionWithAggregatesFilter<$PrismaModel> | $Enums.HeroContentPosition
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumHeroContentPositionFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumHeroContentPositionFilter<$PrismaModel>
+}
+
+export type EnumHeroMobileFocusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.HeroMobileFocus | Prisma.EnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  in?: $Enums.HeroMobileFocus[] | Prisma.ListEnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.HeroMobileFocus[] | Prisma.ListEnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumHeroMobileFocusWithAggregatesFilter<$PrismaModel> | $Enums.HeroMobileFocus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumHeroMobileFocusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumHeroMobileFocusFilter<$PrismaModel>
+}
+
 export type EnumAccountTypeFilter<$PrismaModel = never> = {
   equals?: $Enums.AccountType | Prisma.EnumAccountTypeFieldRefInput<$PrismaModel>
   in?: $Enums.AccountType[] | Prisma.ListEnumAccountTypeFieldRefInput<$PrismaModel>
@@ -655,6 +689,40 @@ export type NestedEnumNotificationStatusWithAggregatesFilter<$PrismaModel = neve
   _count?: Prisma.NestedIntFilter<$PrismaModel>
   _min?: Prisma.NestedEnumNotificationStatusFilter<$PrismaModel>
   _max?: Prisma.NestedEnumNotificationStatusFilter<$PrismaModel>
+}
+
+export type NestedEnumHeroContentPositionFilter<$PrismaModel = never> = {
+  equals?: $Enums.HeroContentPosition | Prisma.EnumHeroContentPositionFieldRefInput<$PrismaModel>
+  in?: $Enums.HeroContentPosition[] | Prisma.ListEnumHeroContentPositionFieldRefInput<$PrismaModel>
+  notIn?: $Enums.HeroContentPosition[] | Prisma.ListEnumHeroContentPositionFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumHeroContentPositionFilter<$PrismaModel> | $Enums.HeroContentPosition
+}
+
+export type NestedEnumHeroMobileFocusFilter<$PrismaModel = never> = {
+  equals?: $Enums.HeroMobileFocus | Prisma.EnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  in?: $Enums.HeroMobileFocus[] | Prisma.ListEnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.HeroMobileFocus[] | Prisma.ListEnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumHeroMobileFocusFilter<$PrismaModel> | $Enums.HeroMobileFocus
+}
+
+export type NestedEnumHeroContentPositionWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.HeroContentPosition | Prisma.EnumHeroContentPositionFieldRefInput<$PrismaModel>
+  in?: $Enums.HeroContentPosition[] | Prisma.ListEnumHeroContentPositionFieldRefInput<$PrismaModel>
+  notIn?: $Enums.HeroContentPosition[] | Prisma.ListEnumHeroContentPositionFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumHeroContentPositionWithAggregatesFilter<$PrismaModel> | $Enums.HeroContentPosition
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumHeroContentPositionFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumHeroContentPositionFilter<$PrismaModel>
+}
+
+export type NestedEnumHeroMobileFocusWithAggregatesFilter<$PrismaModel = never> = {
+  equals?: $Enums.HeroMobileFocus | Prisma.EnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  in?: $Enums.HeroMobileFocus[] | Prisma.ListEnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  notIn?: $Enums.HeroMobileFocus[] | Prisma.ListEnumHeroMobileFocusFieldRefInput<$PrismaModel>
+  not?: Prisma.NestedEnumHeroMobileFocusWithAggregatesFilter<$PrismaModel> | $Enums.HeroMobileFocus
+  _count?: Prisma.NestedIntFilter<$PrismaModel>
+  _min?: Prisma.NestedEnumHeroMobileFocusFilter<$PrismaModel>
+  _max?: Prisma.NestedEnumHeroMobileFocusFilter<$PrismaModel>
 }
 
 export type NestedEnumAccountTypeFilter<$PrismaModel = never> = {

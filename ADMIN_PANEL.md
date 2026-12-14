@@ -10,6 +10,7 @@
 6. [Klienci](#6-klienci)
 7. [Rabaty (Kody rabatowe)](#7-rabaty-kody-rabatowe)
 8. [Blog (CMS)](#8-blog-cms)
+9. [CMS — Slajdy hero](#9-cms--slajdy-hero)
 
 ---
 
@@ -40,6 +41,7 @@ Na górze strony znajduje się pasek nawigacji z zakładkami:
 | **Zamówienia** | `/admin/zamowienia`| Zarządzanie zamówieniami i wysyłkami       |
 | **Klienci**    | `/admin/klienci`   | Zarządzanie klientami i newsletterem       |
 | **Rabaty**     | `/admin/rabaty`    | Zarządzanie kodami rabatowymi              |
+| **CMS**        | `/admin/cms/hero`  | Slajdy na górze strony głównej             |
 | **Blog**       | `/admin/blog`      | Zarządzanie wpisami bloga                  |
 
 Aktualnie wybrana zakładka jest podświetlona. W prawym rogu paska znajduje się przycisk **Wyloguj się**.
@@ -566,5 +568,38 @@ Lista wpisów jest **stronicowana** (paginacja na dole tabeli).
 1. Na liście wpisów kliknij menu ⋮ przy wybranym wpisie.
 2. Wybierz **„Usuń"**.
 3. Wpis zostanie trwale usunięty wraz z powiązanym obrazem.
+
+---
+
+## 9. CMS — Slajdy hero
+
+Sekcja **CMS → Slajdy hero** (`/admin/cms/hero`) służy do zarządzania slajdami na górze strony głównej.
+
+### 9.1. Lista slajdów
+
+- **Strzałki** — zmiana kolejności slajdów.
+- **„Widoczny" / „Ukryty"** — kliknij, aby ukryć lub pokazać slajd bez usuwania.
+- **„Edytuj"** i **„Usuń"** — zmiana lub trwałe usunięcie slajdu.
+
+Przynajmniej jeden slajd musi pozostać widoczny.
+
+### 9.2. Dodawanie i edycja slajdu
+
+- **Zdjęcie** — wymagane, najlepiej poziome, np. 2560 × 1000 px.
+- **Osobne zdjęcie na telefon** — opcjonalne, np. 1170 × 960 px. Przydatne przy banerach z napisem.
+- **Widoczna część zdjęcia** — która strona zdjęcia ma być widoczna na telefonie i tablecie.
+- **Tytuł, podtytuł, tekst przycisku, link** — link to adres w sklepie (np. `/sklep`) lub pełny adres `https://`.
+- **Położenie treści** — po lewej lub po prawej.
+- **Opis zdjęcia** — dla Google i czytników ekranu.
+
+Dozwolone formaty: JPG, PNG, WebP, AVIF. Oba zdjęcia łącznie do 4 MB.
+
+### 9.3. Baner bez tekstu
+
+Zostaw tytuł, podtytuł i tekst przycisku puste, a wpisz **opis zdjęcia**. Link otworzy się po kliknięciu w całe zdjęcie.
+
+### 9.4. Usuwanie slajdu
+
+Slajd i jego zdjęcia zostaną trwale usunięte, także z Cloudinary. Aby zdjąć slajd tylko na jakiś czas, użyj przycisku „Widoczny".
 
 ---

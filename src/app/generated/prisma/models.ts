@@ -11,6 +11,7 @@
 export type * from './models/Product'
 export type * from './models/ProductAvailabilityNotification'
 export type * from './models/BlogPost'
+export type * from './models/HeroSlide'
 export type * from './models/User'
 export type * from './models/PasswordResetToken'
 export type * from './models/Address'

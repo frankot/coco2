@@ -50,6 +50,17 @@ enum AddressType {
   BOTH
 }
 
+enum HeroContentPosition {
+  LEFT
+  RIGHT
+}
+
+enum HeroMobileFocus {
+  LEFT
+  CENTER
+  RIGHT
+}
+
 enum DiscountType {
   PERCENTAGE
   FIXED_AMOUNT
@@ -116,6 +127,25 @@ model BlogPost {
   imagePublicId  String?
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
+}
+
+model HeroSlide {
+  id                  String              @id @default(uuid())
+  title               String?
+  subtitle            String?
+  buttonText          String?
+  href                String?
+  altText             String?
+  contentPosition     HeroContentPosition @default(LEFT)
+  imageUrl            String
+  imagePublicId       String
+  mobileImageUrl      String?
+  mobileImagePublicId String?
+  mobileFocus         HeroMobileFocus     @default(CENTER)
+  isVisible           Boolean             @default(true)
+  sortOrder           Int                 @default(0)
+  createdAt           DateTime            @default(now())
+  updatedAt           DateTime            @updatedAt
 }
 
 model User {

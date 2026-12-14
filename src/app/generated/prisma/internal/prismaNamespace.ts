@@ -387,6 +387,7 @@ export const ModelName = {
   Product: 'Product',
   ProductAvailabilityNotification: 'ProductAvailabilityNotification',
   BlogPost: 'BlogPost',
+  HeroSlide: 'HeroSlide',
   User: 'User',
   PasswordResetToken: 'PasswordResetToken',
   Address: 'Address',
@@ -412,7 +413,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "product" | "productAvailabilityNotification" | "blogPost" | "user" | "passwordResetToken" | "address" | "order" | "orderItem" | "payment" | "newsletterEmail" | "customPrice" | "discountCode" | "redirectMap"
+    modelProps: "product" | "productAvailabilityNotification" | "blogPost" | "heroSlide" | "user" | "passwordResetToken" | "address" | "order" | "orderItem" | "payment" | "newsletterEmail" | "customPrice" | "discountCode" | "redirectMap"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -635,6 +636,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         count: {
           args: Prisma.BlogPostCountArgs<ExtArgs>
           result: runtime.Types.Utils.Optional<Prisma.BlogPostCountAggregateOutputType> | number
+        }
+      }
+    }
+    HeroSlide: {
+      payload: Prisma.$HeroSlidePayload<ExtArgs>
+      fields: Prisma.HeroSlideFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.HeroSlideFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.HeroSlideFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload>
+        }
+        findFirst: {
+          args: Prisma.HeroSlideFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.HeroSlideFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload>
+        }
+        findMany: {
+          args: Prisma.HeroSlideFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload>[]
+        }
+        create: {
+          args: Prisma.HeroSlideCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload>
+        }
+        createMany: {
+          args: Prisma.HeroSlideCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.HeroSlideCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload>[]
+        }
+        delete: {
+          args: Prisma.HeroSlideDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload>
+        }
+        update: {
+          args: Prisma.HeroSlideUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload>
+        }
+        deleteMany: {
+          args: Prisma.HeroSlideDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.HeroSlideUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.HeroSlideUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload>[]
+        }
+        upsert: {
+          args: Prisma.HeroSlideUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$HeroSlidePayload>
+        }
+        aggregate: {
+          args: Prisma.HeroSlideAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateHeroSlide>
+        }
+        groupBy: {
+          args: Prisma.HeroSlideGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.HeroSlideGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.HeroSlideCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.HeroSlideCountAggregateOutputType> | number
         }
       }
     }
@@ -1480,6 +1555,28 @@ export const BlogPostScalarFieldEnum = {
 export type BlogPostScalarFieldEnum = (typeof BlogPostScalarFieldEnum)[keyof typeof BlogPostScalarFieldEnum]
 
 
+export const HeroSlideScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  subtitle: 'subtitle',
+  buttonText: 'buttonText',
+  href: 'href',
+  altText: 'altText',
+  contentPosition: 'contentPosition',
+  imageUrl: 'imageUrl',
+  imagePublicId: 'imagePublicId',
+  mobileImageUrl: 'mobileImageUrl',
+  mobileImagePublicId: 'mobileImagePublicId',
+  mobileFocus: 'mobileFocus',
+  isVisible: 'isVisible',
+  sortOrder: 'sortOrder',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type HeroSlideScalarFieldEnum = (typeof HeroSlideScalarFieldEnum)[keyof typeof HeroSlideScalarFieldEnum]
+
+
 export const UserScalarFieldEnum = {
   id: 'id',
   email: 'email',
@@ -1779,6 +1876,34 @@ export type ListEnumNotificationStatusFieldRefInput<$PrismaModel> = FieldRefInpu
 
 
 /**
+ * Reference to a field of type 'HeroContentPosition'
+ */
+export type EnumHeroContentPositionFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'HeroContentPosition'>
+    
+
+
+/**
+ * Reference to a field of type 'HeroContentPosition[]'
+ */
+export type ListEnumHeroContentPositionFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'HeroContentPosition[]'>
+    
+
+
+/**
+ * Reference to a field of type 'HeroMobileFocus'
+ */
+export type EnumHeroMobileFocusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'HeroMobileFocus'>
+    
+
+
+/**
+ * Reference to a field of type 'HeroMobileFocus[]'
+ */
+export type ListEnumHeroMobileFocusFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'HeroMobileFocus[]'>
+    
+
+
+/**
  * Reference to a field of type 'AccountType'
  */
 export type EnumAccountTypeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'AccountType'>
@@ -1959,6 +2084,7 @@ export type GlobalOmitConfig = {
   product?: Prisma.ProductOmit
   productAvailabilityNotification?: Prisma.ProductAvailabilityNotificationOmit
   blogPost?: Prisma.BlogPostOmit
+  heroSlide?: Prisma.HeroSlideOmit
   user?: Prisma.UserOmit
   passwordResetToken?: Prisma.PasswordResetTokenOmit
   address?: Prisma.AddressOmit

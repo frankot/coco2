@@ -70,6 +70,23 @@ export const AddressType = {
 export type AddressType = (typeof AddressType)[keyof typeof AddressType]
 
 
+export const HeroContentPosition = {
+  LEFT: 'LEFT',
+  RIGHT: 'RIGHT'
+} as const
+
+export type HeroContentPosition = (typeof HeroContentPosition)[keyof typeof HeroContentPosition]
+
+
+export const HeroMobileFocus = {
+  LEFT: 'LEFT',
+  CENTER: 'CENTER',
+  RIGHT: 'RIGHT'
+} as const
+
+export type HeroMobileFocus = (typeof HeroMobileFocus)[keyof typeof HeroMobileFocus]
+
+
 export const DiscountType = {
   PERCENTAGE: 'PERCENTAGE',
   FIXED_AMOUNT: 'FIXED_AMOUNT'

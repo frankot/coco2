@@ -54,6 +54,7 @@ export const ModelName = {
   Product: 'Product',
   ProductAvailabilityNotification: 'ProductAvailabilityNotification',
   BlogPost: 'BlogPost',
+  HeroSlide: 'HeroSlide',
   User: 'User',
   PasswordResetToken: 'PasswordResetToken',
   Address: 'Address',
@@ -143,6 +144,28 @@ export const BlogPostScalarFieldEnum = {
 } as const
 
 export type BlogPostScalarFieldEnum = (typeof BlogPostScalarFieldEnum)[keyof typeof BlogPostScalarFieldEnum]
+
+
+export const HeroSlideScalarFieldEnum = {
+  id: 'id',
+  title: 'title',
+  subtitle: 'subtitle',
+  buttonText: 'buttonText',
+  href: 'href',
+  altText: 'altText',
+  contentPosition: 'contentPosition',
+  imageUrl: 'imageUrl',
+  imagePublicId: 'imagePublicId',
+  mobileImageUrl: 'mobileImageUrl',
+  mobileImagePublicId: 'mobileImagePublicId',
+  mobileFocus: 'mobileFocus',
+  isVisible: 'isVisible',
+  sortOrder: 'sortOrder',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type HeroSlideScalarFieldEnum = (typeof HeroSlideScalarFieldEnum)[keyof typeof HeroSlideScalarFieldEnum]
 
 
 export const UserScalarFieldEnum = {

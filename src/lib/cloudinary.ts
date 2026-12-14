@@ -21,22 +21,11 @@ export async function uploadImage(
     const base64String = imageBuffer.toString("base64");
 
     // Upload to Cloudinary with specific folder and resource type
-    const result = await new Promise((resolve, reject) => {
-      cloudinary.uploader.upload(
-        `data:image/jpeg;base64,${base64String}`,
-        {
-          folder,
-          public_id: `${Date.now()}-${fileName.split(".")[0]}`,
-          resource_type: "image",
-        },
-        (error, result) => {
-          if (error) reject(error);
-          else resolve(result);
-        }
-      );
+    return await cloudinary.uploader.upload(`data:image/jpeg;base64,${base64String}`, {
+      folder,
+      public_id: `${Date.now()}-${fileName.split(".")[0]}`,
+      resource_type: "image",
     });
-
-    return result;
   } catch (error) {
     console.error("Error uploading to Cloudinary:", error);
     throw new Error("Image upload failed");
@@ -52,14 +41,7 @@ export async function deleteImage(publicId: string): Promise<any> {
   if (!publicId) return null;
 
   try {
-    const result = await new Promise((resolve, reject) => {
-      cloudinary.uploader.destroy(publicId, {}, (error, result) => {
-        if (error) reject(error);
-        else resolve(result);
-      });
-    });
-
-    return result;
+    return await cloudinary.uploader.destroy(publicId, { invalidate: true });
   } catch (error) {
     console.error("Error deleting from Cloudinary:", error);
     throw new Error("Image deletion failed");

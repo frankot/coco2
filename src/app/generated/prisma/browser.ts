@@ -33,6 +33,11 @@ export type ProductAvailabilityNotification = Prisma.ProductAvailabilityNotifica
  */
 export type BlogPost = Prisma.BlogPostModel
 /**
+ * Model HeroSlide
+ * 
+ */
+export type HeroSlide = Prisma.HeroSlideModel
+/**
  * Model User
  * 
  */
